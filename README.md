@@ -5,7 +5,7 @@
 
 ---
 
-## 1. What Is SENTINEL? (In Plain English)
+## 1. What Is SENTINEL?
 
 Think of **SENTINEL** as an **independent automated compliance auditor ("watchguard") for AI voice bots used by banks, lenders, and collections teams**.
 
