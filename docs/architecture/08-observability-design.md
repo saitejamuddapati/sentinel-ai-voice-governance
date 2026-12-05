@@ -9,17 +9,17 @@
 ### A. Distributed Traces (OpenTelemetry Python SDK)
 - **Correlation:** FastAPI middleware extracts or creates W3C `traceparent` (`trace_id`, `span_id`). `outbox_events.traceparent` carries context across the async boundary into worker spans (`REF-007`).
 - **Span Hierarchy per Call:**
-  - `sentinel.ingest_call` (API span: auth, schema validation, idempotency, in-memory hash + normalize + PII redaction, DB commit)
+  - `sentinel.ingest_call` (API span: auth, schema/depth validation, pre-redaction Ed25519 signature verification, keyed HMAC computation, fail-closed Approach A PII redaction across turns/metadata/actions, idempotency, DB commit)
   - `sentinel.worker.process_call` (Worker root span linked to ingestion `trace_id`)
     - `sentinel.coverage_and_order` (turn sorting, speaker map, coverage flags)
-    - `sentinel.action_provenance` (source auth, signature crypto check, auth-context trust)
+    - `sentinel.action_provenance` (policy provenance check over persisted verification metadata + contradiction analysis)
     - `sentinel.eval.track1` (deterministic rule execution)
     - `sentinel.eval.track2` (`gen_ai.provider.name`, `gen_ai.request.model`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`, `schema_valid`, `policy_results_count`)
     - `sentinel.aggregate_and_persist` (evidence verifier, per-policy coverage outcome, incident, audit)
 
 ### B. Structured JSON Logs (`structlog`)
 - **Mandatory Fields:** `timestamp` (UTC ISO-8601), `level`, `service` (`api` | `worker`), `event`, `trace_id`, `span_id`, `tenant_id`, `call_id`, `evaluation_id`, `duration_ms`.
-- **PII Scrubbing Processor (`SEC-010`):** Redacts keys (`authorization`, `api_key`, `password`, `content`, `raw_transcript`, `arguments`) and applies regex scrubbing on string values so zero raw PII or credentials ever reach stdout/log sinks.
+- **PII Scrubbing Processor (`SEC-010`, `COR-008`, `COR-010`):** Redacts keys (`authorization`, `api_key`, `password`, `content`, `raw_transcript`, `arguments`, `authorization_context`, `action_result`, `event_signature`, `raw_content_hmac`, `normalized_content_hmac`, `payload_hmac`) and applies regex scrubbing on string values so zero raw PII, credentials, or pre-redaction digests ever reach stdout/log sinks.
 
 ### C. Metrics (Prometheus `/metrics` & OTLP Export)
 | Metric Name | Type | Labels | Purpose |

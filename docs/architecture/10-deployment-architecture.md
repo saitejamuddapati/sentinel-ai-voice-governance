@@ -31,7 +31,7 @@ To guarantee clean build + execution within **≤ 180 seconds**:
 ## 3. Environment Configuration (`.env.example` Contract)
 `.gitignore` permits `.env.example` (`!.env.example`) while blocking `.env` and secrets:
 - `DATABASE_URL` (restricted app role), `MIGRATION_DATABASE_URL` (admin role for `REVOKE UPDATE, DELETE` on `audit_events`)
-- `JWT_SIGNING_KEY` (required non-default in production), `API_KEY_PEPPER`
+- `JWT_SIGNING_KEY` (required non-default in production), `API_KEY_PEPPER`, `HASH_HMAC_KEY` (keyed HMAC secret for internal pre-redaction integrity/dedup digests, `COR-010`)
 - `AI_PROVIDER_MODE` (`offline_fallback` | `openai_compatible` | `local_http`), `AI_PROVIDER_BASE_URL`, `AI_PROVIDER_API_KEY`, `AI_PROVIDER_TIMEOUT_SECONDS=10`
 - `PII_DETECTOR_MODE` (`deterministic_core` | `presidio_spacy`)
 - `OTEL_EXPORTER_OTLP_ENDPOINT` (optional; defaults to disabled/console)

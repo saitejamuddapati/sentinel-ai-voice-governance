@@ -6,7 +6,7 @@
 | :--- | :--- | :--- | :--- |
 | `RISK-001` | Prompt injection hijacking Track 2 | Untrusted `<untrusted_conversation_data>` delimiters + independent unoverridable Track 1 (`INV-011`) + zero evaluator tools (`INV-013`). | `TEST-006` adversarial injection suite. |
 | `RISK-002` | Silent evaluation failure marked clean | 4-axis state schema forbidding `NO_VIOLATION_DETECTED` unless `COMPLETED` + all policies satisfied (`INV-009`, `INV-019`). | `TEST-004` fault-injection tests. |
-| `RISK-003` | PII leakage to external AI or logs | Approach A redaction before canonical DB persistence + `PiiDetectorPort` pre-egress verification + `redacted_content` storage + `structlog` scrubbing (`ADR-015`, `ADR-011`). | `TEST-007` labeled PII leak scan. |
+| `RISK-003` | PII leakage to external AI, DB, or logs | Fail-closed Approach A redaction across all 7 surfaces (`redacted_content`, `redacted_metadata`, `redacted_arguments`, `redacted_authorization_context`, `redacted_action_result`) + internal keyed HMACs (`COR-008`, `COR-010`) + `structlog` scrubbing (`ADR-015`). | `TEST-007` labeled PII leak & hash scan. |
 | `RISK-004` | Cross-tenant BOLA exposure | Auth-derived `TenantContext`, composite `(tenant_id, id)` FKs, mandatory repository `WHERE tenant_id =` (`ADR-014`). | `TEST-007` cross-tenant BOLA suite. |
 | `RISK-005` | Excessive evaluator autonomy | `AIProviderPort` runs read-only with zero tool-calling bindings (`ADR-009`, `INV-013`). | Architecture & `TEST-004` checks. |
 | `RISK-006` | Overfitting / hardcoded rules | Declarative JSON/YAML Policy DSL (`ADR-010`) + 4-way Dev/Cal/Held-Out/Adversarial dataset split (`TEST-019`). | Policy swap test + unseen eval slice. |
@@ -22,4 +22,4 @@
 | `RISK-016` | Exceeding 180s one-command demo ceiling | Fast `uv --frozen` Docker build, lightweight deterministic PII core default, offline Track 2 mode (`ADR-012`, `ADR-013`, `ADR-015`). | Timed clean-clone `TEST-003` run. |
 | `RISK-017` | Future real-time streaming pivot | `conversation_turns.sequence_number` + `JobQueuePort` adapter keep incremental streaming upgrade path open (`NFR-021`). | Schema & port interface review. |
 | `RISK-018` | Incomplete transcripts cleared as clean | `coverage_status=TRANSCRIPT_INCOMPLETE` explicitly blocks `NO_VIOLATION_DETECTED` & creates escalation incident (`INV-014`, `INV-015`). | `TEST-004`, `TEST-005`. |
-| `RISK-019` | Unverified/tampered `AgentAction` from authenticated client | 5-dimension `AgentAction` provenance (`FR-043`) + per-policy `minimum_provenance_policy` (`FR-044`, `INV-019`). | `TEST-002`, `TEST-004`, `TEST-006` signature/contradiction tests. |
+| `RISK-019` | Unverified/tampered `AgentAction` from authenticated client | Pre-redaction Ed25519 signature verification (`tenant_signing_keys`, RFC 8785 JCS) + 5-dimension server provenance (incl. `SIGNATURE_UNVERIFIABLE`) + `minimum_provenance_policy` (`FR-043`, `COR-009`). | `TEST-002`, `TEST-004`, `TEST-006` signature/contradiction tests. |

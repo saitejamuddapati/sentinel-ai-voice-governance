@@ -36,22 +36,22 @@ flowchart TD
 - **Tests & DoD:** `docker compose build` succeeds cleanly; `pytest` & `vitest` smoke tests pass; `.env` remains untracked.
 
 ### Phase 3: Core Backend, Identity, Tenant Isolation & Database
-- **Objective:** Implement FastAPI app shell, PostgreSQL 17 schema (all 22 physical tables) & Alembic migrations, `tenant_slug`-aware JWT/API-key auth, RBAC, tenant-scoping middleware, `AuditEvent` append-only repository, and OpenTelemetry base setup.
+- **Objective:** Implement FastAPI app shell, PostgreSQL 17 schema (all **23 physical tables**, incl. `tenant_signing_keys`) & Alembic migrations, `tenant_slug`-aware JWT/API-key auth, RBAC, tenant-scoping middleware, `AuditEvent` append-only repository, and OpenTelemetry base setup.
 - **Prerequisites:** Phase 2 (including official package version resolution & lockfile pinning).
 - **Features & Reqs:** `SEC-001`..`SEC-003`, `SEC-014`, `INV-004`, `INV-016`, `FR-032`, `NFR-008`, `NFR-016`.
 - **Modules Affected:** `identity_access`, `tenant_management`, `voice_agent_registry`, `audit_events`, `observability`.
 - **Expected Files:** DB models, Alembic migration `0001_initial_schema.py`, auth dependencies, tenant-scoped base repository, root `/healthz` & `/readyz`.
 - **Tests & DoD:** Auth `401`, RBAC `403`, cross-tenant BOLA tests pass (`TEST-007`); `AuditEvent` update/delete blocked (`INV-016`).
 
-### Phase 4: Conversation Ingestion, Approach A Redaction, Normalization & Action Provenance
-- **Objective:** Implement REST & batch ingestion, `Idempotency-Key` consistency (`422`/`409`), synchronous **Approach A** in-memory `raw_content_sha256` + NFC normalization (`content_hash`) + PII/argument redaction prior to persistence, `outbox_events` + PostgreSQL `SKIP LOCKED` worker loop, turn ordering & coverage classification (`ZWJ`/`ZWNJ`/RTL safe), and server-derived 5-dimension `AgentAction` provenance tagging.
+### Phase 4: Conversation Ingestion, Pre-Redaction Ed25519 Verify, Fail-Closed Approach A & Provenance
+- **Objective:** Implement REST & batch ingestion, `Idempotency-Key` consistency (`422`/`409` via keyed `payload_hmac`), **pre-redaction Ed25519 signature verification** (`tenant_signing_keys`, RFC 8785 JCS) before discarding raw `event_signature`, synchronous **fail-closed Approach A** redaction across all 7 surfaces (`redacted_content`, `redacted_metadata`, `redacted_arguments`, `redacted_authorization_context`, `redacted_action_result`) + internal keyed HMACs (`raw_content_hmac`, `normalized_content_hmac`), `outbox_events` + `SKIP LOCKED` worker consuming persisted provenance, and turn ordering/coverage (`ZWJ`/`ZWNJ`/RTL safe).
 - **Prerequisites:** Phase 3.
 - **Features & Reqs:** `FR-001`..`FR-004`, `FR-006`..`FR-009`, `FR-012`, `FR-013`, `FR-038`, `FR-043`, `INV-001`, `INV-005`, `INV-006`, `INV-014`.
 - **Modules Affected:** `conversation_ingestion`, `conversation_processing`, `sensitive_data_protection`, `agent_action_provenance`, `integration_adapters`, `background_processing`.
 - **Tests & DoD:** Idempotency `INV-005` tests, Unicode matrix (`TEST-005`: EN/TE/HI/ZWJ/ZWNJ/RTL/control chars), zero-raw-PII DB/log leak scans (`NFR-010`), and action provenance unit/integration tests pass.
 
 ### Phase 5: Policy Management & Track 1 Deterministic Engine
-- **Objective:** Implement Policy DSL loader/validator (`policy-schema.json` with canonical `policy_code`/`version_number`/`severity_default`/`semantic_criteria` and rule-level `non_overridable`), immutable `PolicyVersion` store + audited `/api/v1/policy-versions/{policy_version_id}/lifecycle` transitions, and Track 1 deterministic operator engine.
+- **Objective:** Implement Policy DSL loader/validator (`policy-schema.json` with executability `anyOf` check, explicit default materialization e.g. `non_overridable=false`, canonical naming), immutable `PolicyVersion` store + audited `/api/v1/policy-versions/{policy_version_id}/lifecycle` transitions, and Track 1 deterministic operator engine.
 - **Prerequisites:** Phase 3.
 - **Features & Reqs:** `FR-015`..`FR-017`, `FR-019`, `FR-023`, `INV-002`, `INV-011`, `NFR-002`.
 - **Modules Affected:** `policy_management`, `deterministic_evaluation`.

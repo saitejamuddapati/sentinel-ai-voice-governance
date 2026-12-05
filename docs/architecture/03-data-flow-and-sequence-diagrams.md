@@ -8,9 +8,9 @@
 
 ```mermaid
 flowchart LR
-    RAW["Raw Call Payload<br/>(Metadata, Turns, Optional Actions)"] -->|"1. Auth, Size/Schema Gate,<br/>In-Memory Hash + Unicode Normalize + PII Redact"| ING["Ingestion & Redaction Gate"]
-    ING -->|"2. Store ONLY Redacted Turns/Actions/Meta + Outbox"| DB_CALL[("Redacted Store & Outbox")]
-    DB_CALL -->|"3. Worker Claim (SKIP LOCKED)"| COV["Turn Ordering, Coverage &<br/>Action Provenance Verifier"]
+    RAW["Raw Call Payload<br/>(Metadata, Turns, Optional Actions + Ed25519 Sig)"] -->|"1. Auth, Size/Schema Gate,<br/>Pre-Redact Ed25519 Verify, Keyed HMAC, Fail-Closed Redact"| ING["Ingestion & Pre-Persistence Gate"]
+    ING -->|"2. Store ONLY Redacted Turns/Actions/Meta + Sig Metadata + Outbox<br/>(Discard raw payload & event_signature)"| DB_CALL[("Redacted Store & Outbox")]
+    DB_CALL -->|"3. Worker Claim (SKIP LOCKED)"| COV["Turn Ordering, Coverage &<br/>Policy Provenance Evaluator"]
     COV -->|"4a. Canonical Redacted + Provenance"| T1["Track 1 Rules"]
     COV -->|"4b. Delimited Redacted + Rubrics"| T2["Track 2 AI (Per-Policy v1.1)"]
     T1 --> AGG["EvidenceVerifier & Coverage Aggregator"]
@@ -20,37 +20,41 @@ flowchart LR
 
 ---
 
-## FLOW 1: New Conversation Ingestion (Approach A — Redaction Before Persistence)
+## FLOW 1: New Conversation Ingestion (Pre-Redaction Ed25519 Verify + Fail-Closed Approach A)
 - **Trigger:** Upstream platform calls `POST /api/v1/calls/ingest` with valid API key.
-- **Input:** Call metadata, raw turns, optional `agent_actions`, `Idempotency-Key` header (and/or body `idempotency_key`).
-- **Steps & Components:** `IdentityAccess` verifies API key & extracts `tenant_id` + `source_identity` → `SchemaValidator` checks 500-turn/1MB limit and validates `Idempotency-Key` header/body consistency → **In-memory pre-persistence pipeline** computes `raw_content_sha256`, runs Unicode-safe normalization (`FR-006`) + computes `content_hash`, and runs `PiiDetectorPort` (`ADR-015`) to produce `redacted_content`, `pii_entities_detected`, `redacted_metadata`, and `redacted_arguments` → `IngestionService` begins ACID transaction, checks `(tenant_id, idempotency_key)` absent, inserts `IngestionEvent(ACCEPTED)`, `Call(INGESTED)`, `ConversationTurn`s (`redacted_content` only), `AgentAction`s (`redacted_arguments` + initial auth context), `OutboxEvent(PENDING)`, and `AuditEvent(CALL_INGESTED)` (scrubbed) → commits and returns `202 Accepted`.
-- **State Transition:** `Call.processing_status`: `None` → `INGESTED` (raw text discarded from memory after tx).
-- **Errors:** `401` (invalid auth), `403` (missing scope), `413` (>500 turns/1MB), `422` (schema or header/body `Idempotency-Key` mismatch).
+- **Input:** Call metadata, raw turns, optional `agent_actions` (with optional Ed25519 `event_signature`), `Idempotency-Key` header (and/or body `idempotency_key`).
+- **Steps & Components:** `IdentityAccess` verifies API key & extracts `tenant_id`, `source_auth_mode`, and `source_identity` → `SchemaValidator` checks 500-turn/1MB limit, JSON nesting depth/key caps, and `Idempotency-Key` header/body consistency → **Pre-redaction Ed25519 verifier (`COR-009`)** extracts raw `AgentAction` in memory, validates `canonical_payload_version == "1.0"`, constructs RFC 8785 (JCS) canonical payload bytes (excluding `event_signature`), verifies signature against `tenant_signing_keys` (`WHERE tenant_id = :t AND key_id = :k`), and assigns server-derived provenance (`integrity_status`, `signature_key_id`, `signature_algorithm`, `canonical_payload_version`, `signature_verified_at`, `auth_context_trust`) → **In-memory keyed-HMAC + fail-closed redaction pipeline (`COR-008`, `COR-010`)** computes `payload_hmac`, `raw_content_hmac`, Unicode-safe NFC normalization + `normalized_content_hmac`, runs `PiiDetectorPort` across ALL turns, call metadata, `arguments`, `authorization_context` (typed allowlist + redaction), and `action_result` (typed allowlist + redaction), computes `redacted_content_sha256`, and **discards raw payload + raw `event_signature`** → `IngestionService` checks `(tenant_id, idempotency_key)` absent, inserts `IngestionEvent(ACCEPTED)`, `Call(INGESTED)`, `ConversationTurn`s (`redacted_content` only), `AgentAction`s (`redacted_arguments`, `redacted_authorization_context`, `redacted_action_result`, persisted provenance metadata), `OutboxEvent(PENDING)`, and scrubbed `AuditEvent(CALL_INGESTED)` inside one ACID transaction → returns `202 Accepted` (**without** `raw_content_sha256`).
+- **State Transition:** `Call.processing_status`: `None` → `INGESTED` (raw text and raw `event_signature` discarded from memory after tx; if redaction fails or times out, tx aborts fail-closed with zero raw persistence).
+- **Errors:** `401` (invalid auth), `403` (missing scope), `413` (>500 turns/1MB), `422` (schema, depth cap, or `Idempotency-Key` mismatch), `500` (fail-closed `REDACTION_PIPELINE_FAILURE`).
 - **Audit Events:** `CALL_INGESTED`.
 
 ```mermaid
 sequenceDiagram
     participant Up as Upstream Agent
     participant Auth as Auth & Tenant Guard
-    participant Red as In-Memory Normalizer & PII Redactor
+    participant Sig as Pre-Redact Ed25519 Verifier
+    participant Red as In-Memory Keyed-HMAC & PII Redactor
     participant Ing as Ingestion Service
     participant DB as PostgreSQL (ACID)
     Up->>Auth: POST /api/v1/calls/ingest (API Key + Idempotency-Key)
-    Auth-->>Ing: Verified tenant_id + source_identity
-    Ing->>Ing: Validate schema, 500-turn/1MB cap & idempotency key consistency
-    Ing->>Red: Compute raw_content_sha256 -> Unicode normalize -> content_hash -> Redact PII
-    Red-->>Ing: redacted_content + pii_entities_detected + redacted_metadata/args
-    Ing->>DB: BEGIN TX: Insert IngestionEvent, Call(INGESTED), Redacted Turns/Actions, OutboxEvent, AuditEvent
-    DB-->>Ing: COMMIT OK (raw PII never persisted)
-    Ing-->>Up: 202 Accepted (call_id, ingestion_id, processing_status=INGESTED)
+    Auth-->>Ing: Verified tenant_id + source_auth_mode + source_identity
+    Ing->>Ing: Validate schema, 500-turn/1MB/depth caps & Idempotency-Key
+    Ing->>Sig: Raw AgentActions + event_signature (BEFORE redaction)
+    Sig->>DB: Lookup tenant_signing_keys WHERE tenant_id AND key_id (Ed25519)
+    Sig-->>Ing: integrity_status, sig metadata, auth_context_trust (discard raw event_signature)
+    Ing->>Red: Keyed HMACs (payload/raw/norm) -> Unicode NFC -> Fail-closed PII redact ALL fields
+    Red-->>Ing: redacted_content/metadata/arguments/auth_context/action_result (or fail-closed abort)
+    Ing->>DB: BEGIN TX: Insert IngestionEvent(payload_hmac), Call, Redacted Turns/Actions, OutboxEvent, AuditEvent
+    DB-->>Ing: COMMIT OK (zero raw PII or raw event_signature persisted)
+    Ing-->>Up: 202 Accepted (ingestion_id, call_id, processing_status=INGESTED)
 ```
 
 ---
 
 ## FLOW 2: Duplicate Conversation Ingestion
 - **Trigger:** Network retry resends `POST /api/v1/calls/ingest` with existing `(tenant_id, idempotency_key)`.
-- **Input:** Same `idempotency_key` + payload hash (`payload_sha256`).
-- **Steps & Components:** `IngestionService` hashes payload, queries `ingestion_events` by `(tenant_id, idempotency_key)`. If `payload_sha256` matches, records `AuditEvent(INGESTION_DUPLICATE_SUPPRESSED)` and returns `200`/`202` with existing `call_id` and `ingestion_id`. If hash differs, returns `409 Conflict`.
+- **Input:** Same `idempotency_key` + internal keyed `payload_hmac`.
+- **Steps & Components:** `IngestionService` computes keyed `payload_hmac` in memory, queries `ingestion_events` by `(tenant_id, idempotency_key)`. If `payload_hmac` matches, records `AuditEvent(INGESTION_DUPLICATE_SUPPRESSED)` and returns `200`/`202` with existing `call_id` and `ingestion_id` (without returning raw hashes). If `payload_hmac` differs, returns `409 Conflict`.
 - **State Transition:** No new `Call`, `Evaluation`, `OutboxEvent`, or `Incident` created (`INV-005`).
 - **Audit Events:** `INGESTION_DUPLICATE_SUPPRESSED` (or `INGESTION_IDEMPOTENCY_CONFLICT` on `409`).
 
@@ -60,22 +64,23 @@ sequenceDiagram
     participant Ing as Ingestion Service
     participant DB as PostgreSQL
     Up->>Ing: POST /api/v1/calls/ingest (same idempotency_key)
+    Ing->>Ing: Compute keyed payload_hmac in memory
     Ing->>DB: Lookup (tenant_id, idempotency_key)
-    alt payload_sha256 matches
+    alt payload_hmac matches
         DB-->>Ing: Existing ingestion_id + call_id
         Ing->>DB: Append AuditEvent(INGESTION_DUPLICATE_SUPPRESSED)
         Ing-->>Up: 200 OK (existing call_id, duplicate=true)
-    else payload_sha256 differs
+    else payload_hmac differs
         Ing-->>Up: 409 Conflict (RFC 9457 Problem Details)
     end
 ```
 
 ---
 
-## FLOW 3: Worker Turn Ordering, Coverage Classification & Action Provenance Preparation
+## FLOW 3: Worker Turn Ordering, Coverage Classification & Action Provenance Evaluation
 - **Trigger:** Worker claims `OutboxEvent` via `SKIP LOCKED`.
-- **Input:** Already-redacted canonical `Call`, `ConversationTurn`s, and optional `AgentAction`s persisted in `FLOW 1` (`Approach A`).
-- **Steps & Components:** `ConversationProcessing` sorts redacted turns by `(sequence_number, timestamp)`, verifies sequence continuity, maps speaker roles, and classifies `coverage_status` (`COMPLETE`, `TRANSCRIPT_INCOMPLETE`, `ACTIONS_UNAVAILABLE`, `UNSUPPORTED_LANGUAGE`). `AgentActionProvenance` evaluates `source_auth_mode`, verifies cryptographic signatures against trusted tenant keys (when supplied), and assigns `integrity_status` & `auth_context_trust` (`FR-043`).
+- **Input:** Already-redacted canonical `Call`, `ConversationTurn`s, and `AgentAction`s with pre-redaction persisted signature verification metadata (`integrity_status`, `signature_key_id`, `signature_algorithm`, `canonical_payload_version`, `signature_verified_at`) written in `FLOW 1`.
+- **Steps & Components:** `ConversationProcessing` sorts redacted turns by `(sequence_number, timestamp)`, verifies sequence continuity, maps speaker roles, and classifies `coverage_status` (`COMPLETE`, `TRANSCRIPT_INCOMPLETE`, `ACTIONS_UNAVAILABLE`, `UNSUPPORTED_LANGUAGE`). `AgentActionProvenance` reads the persisted verification metadata and `redacted_authorization_context` (**never attempting to re-verify discarded raw `event_signature`s**), runs cross-action contradiction checks, and prepares action provenance status for per-policy `minimum_provenance_policy` enforcement (`FR-043`, `COR-009`).
 - **State Transition:** `Call.processing_status`: `INGESTED` → `NORMALIZED`.
 - **Errors:** DB persistence error triggers worker retry; malformed unrecoverable payload after retries moves to `QUARANTINED_DLQ`.
 - **Audit Events:** `CALL_NORMALIZED`.
@@ -85,12 +90,12 @@ sequenceDiagram
     participant W as Worker
     participant DB as PostgreSQL
     participant Cov as Turn Ordering & Coverage
-    participant Prov as Action Provenance Verifier
-    W->>DB: Claim OutboxEvent (FOR UPDATE SKIP LOCKED) & load redacted turns/actions
+    participant Prov as Action Provenance Evaluator
+    W->>DB: Claim OutboxEvent (FOR UPDATE SKIP LOCKED) & load redacted turns/actions + sig metadata
     W->>Cov: Order turns, map speakers, classify coverage_status (COMPLETE / TRANSCRIPT_INCOMPLETE / ACTIONS_UNAVAILABLE)
     Cov-->>W: Ordered canonical redacted turns + coverage_status
-    W->>Prov: Verify action source auth, signatures (trusted keys), & auth_context_trust
-    Prov-->>W: Server-derived integrity_status + auth_context_trust
+    W->>Prov: Evaluate persisted integrity_status, redacted_authorization_context & contradictions (no raw sig re-verify)
+    Prov-->>W: Final action provenance report (auth_context_trust updated on contradictions)
     W->>DB: Update Call(NORMALIZED), AgentAction provenance, AuditEvent(CALL_NORMALIZED)
 ```
 
@@ -251,7 +256,7 @@ sequenceDiagram
 ## FLOW 11: Policy Publication and Lifecycle Activation
 - **Trigger:** Compliance Admin publishes a new policy version or transitions `lifecycle_status` (`FR-015`–`FR-017`).
 - **Input:** Policy DSL payload (`policy-schema.json`) or `POST /api/v1/policy-versions/{policy_version_id}/lifecycle` (`target_status`, `rationale`).
-- **Steps & Components:** `PolicyService` validates schema, safe operators, ReDoS bounds, `required_evidence_types`, `minimum_provenance_policy`, and `non_overridable` eligibility (`CRITICAL` deterministic rules only). Rule edits insert a **new immutable `PolicyVersion` (`version_number + 1`)** with SHA-256 `content_hash`. Lifecycle transitions call `/api/v1/policy-versions/{policy_version_id}/lifecycle`, updating only `lifecycle_status` (never overwriting content) and emitting `AuditEvent(POLICY_LIFECYCLE_TRANSITIONED)` (`INV-012`).
+- **Steps & Components:** `PolicyService` validates schema (`policy-schema.json`, including `anyOf` executability rule requiring `>=1` deterministic rule or `semantic_criteria`), explicitly materializes annotation defaults (`non_overridable=false`), checks safe operators, ReDoS bounds, `required_evidence_types`, `minimum_provenance_policy`, and `non_overridable` eligibility (`CRITICAL` deterministic rules only). Rule edits insert a **new immutable `PolicyVersion` (`version_number + 1`)** with SHA-256 `content_hash`. Lifecycle transitions call `/api/v1/policy-versions/{policy_version_id}/lifecycle`, rejecting empty unexecutable policies and updating only `lifecycle_status` (never overwriting content) while emitting `AuditEvent(POLICY_LIFECYCLE_TRANSITIONED)` (`INV-012`).
 - **Audit Events:** `POLICY_VERSION_CREATED`, `POLICY_LIFECYCLE_TRANSITIONED`.
 
 ```mermaid

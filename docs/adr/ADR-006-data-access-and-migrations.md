@@ -12,5 +12,5 @@
 - **10. Reasons:** Keeping persistence models separate from API contracts prevents accidental PII field exposure (`INV-006`) or mass-assignment vulnerabilities and simplifies multi-tenant query scoping (`ADR-014`).
 - **11. Security Implications:** Parameterized queries prevent SQL injection; tenant-scoped base repository enforces `WHERE tenant_id = :ctx_tenant` on every query (`SEC-003`).
 - **12. Performance Implications:** `psycopg` 3 C-accelerated connection pooling + SQLAlchemy bulk inserts optimize multi-turn call ingestion (`40+` turns per call).
-- **13. Alternatives Rejected:** Option B (SQLModel merges DB tables and API schemas, blurring security boundaries and lagging SQLAlchemy 2.0 features); Option C (raw SQL increases schema-drift risk across all 22 tables).
+- **13. Alternatives Rejected:** Option B (SQLModel merges DB tables and API schemas, blurring security boundaries and lagging SQLAlchemy 2.0 features); Option C (raw SQL increases schema-drift risk across all 23 tables).
 - **14. Future Reconsideration Conditions:** Use raw `COPY` / `psycopg` batching inside bulk ingestion hotspots if ORM object overhead limits throughput.

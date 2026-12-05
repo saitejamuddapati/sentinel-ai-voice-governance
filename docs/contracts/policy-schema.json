@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://sentinel.example.invalid/contracts/policy-schema.json",
   "title": "SENTINEL Declarative Policy DSL Schema",
-  "description": "Canonical schema for declarative SENTINEL policies (no executable code or eval permitted). Uses standardized field names (policy_code, version_number, severity_default, semantic_criteria, required_evidence_types, minimum_provenance_policy, deterministic_rules, lifecycle_status, content_hash). Server-side validation additionally enforces ReDoS complexity limits and ensures deterministic rule non_overridable=true is permitted only for eligible CRITICAL rules with valid operators and evidence requirements.",
+  "description": "Canonical schema for declarative SENTINEL policies (no executable code or eval permitted). Uses standardized field names (policy_code, version_number, severity_default, semantic_criteria, required_evidence_types, minimum_provenance_policy, deterministic_rules, lifecycle_status, content_hash). Enforces policy executability (at least one deterministic rule OR semantic_criteria required via anyOf). Note: JSON Schema default annotations (e.g., non_overridable=false) are non-mutating annotations; application/Pydantic validation MUST explicitly materialize required defaults, check ReDoS complexity limits, and reject non_overridable=true unless rule_severity==CRITICAL and deterministic operator/evidence checks pass before VALIDATED/ACTIVE transition.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -140,6 +140,20 @@
       "pattern": "^[a-f0-9]{64}$"
     }
   },
+  "anyOf": [
+    {
+      "required": ["deterministic_rules"],
+      "properties": {
+        "deterministic_rules": { "type": "array", "minItems": 1 }
+      }
+    },
+    {
+      "required": ["semantic_criteria"],
+      "properties": {
+        "semantic_criteria": { "type": "object" }
+      }
+    }
+  ],
   "$defs": {
     "DeterministicRule": {
       "type": "object",

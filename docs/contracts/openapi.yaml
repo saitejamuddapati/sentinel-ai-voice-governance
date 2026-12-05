@@ -1,17 +1,19 @@
 openapi: 3.1.0
 info:
   title: SENTINEL Vendor-Neutral AI Voice Safety & Governance API
-  version: 1.1.0-draft
+  version: 1.1.2-draft
   description: >
     Proposed vendor-neutral REST API specification for SENTINEL
-    (sentinel-ai-voice-governance). These are SENTINEL's Phase 1.1 interface
+    (sentinel-ai-voice-governance). These are SENTINEL's Phase 1.1.2 interface
     contracts and do NOT claim compatibility with proprietary Yubi internal
     APIs. All business endpoints live under `/api/v1/*`; infrastructure probes
     (`/healthz`, `/readyz`) are hosted at root outside `/api/v1`. All list
     endpoints use opaque cursor-based pagination (`cursor`, `limit`) returning
     `{items, next_cursor, has_more}` with deterministic tie-breaking sort keys.
-    All error responses follow RFC 9457 Problem Details
-    (`application/problem+json`).
+    Sensitive pre-redaction digests (`raw_content_hmac`, `normalized_pre_redact_hmac`,
+    `payload_hmac`) are restricted internal DB integrity fields and are NEVER
+    exposed on ordinary API responses. All error responses follow RFC 9457
+    Problem Details (`application/problem+json`).
 servers:
   - url: https://sentinel.example.invalid
     description: Root host base URL (business endpoints prefixed with /api/v1; health probes at root)
@@ -131,22 +133,73 @@ paths:
         '422':
           $ref: '#/components/responses/ProblemValidation'
 
+  /api/v1/integrations/signing-keys:
+    get:
+      operationId: listSigningKeys
+      tags: [Auth & Integrations]
+      summary: List registered Ed25519 tenant signing public keys (OrgAdmin / IntegrationDev / Auditor)
+      description: >
+        Returns Ed25519 public verification keys registered for upstream
+        AgentAction event verification (supports ACTIVE, ROTATING_GRACE, REVOKED
+        lifecycle states; zero shared secrets). Deterministic ordering:
+        `created_at DESC, signing_key_id DESC`.
+      parameters:
+        - $ref: '#/components/parameters/CursorQuery'
+        - $ref: '#/components/parameters/LimitQuery'
+      responses:
+        '200':
+          description: Cursor-paginated tenant Ed25519 public signing keys
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SigningKeyListResponse'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
+    post:
+      operationId: registerSigningKey
+      tags: [Auth & Integrations]
+      summary: Register an Ed25519 public key for upstream AgentAction verification (OrgAdmin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSigningKeyRequest'
+      responses:
+        '201':
+          description: Ed25519 public key registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SigningKey'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
+        '409':
+          $ref: '#/components/responses/ProblemConflict'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
+
   /api/v1/calls/ingest:
     post:
       operationId: ingestCall
       tags: [Conversation Ingestion]
-      summary: Ingest single completed call with optional AgentActions (Idempotent, Approach A Redaction)
+      summary: Ingest single completed call with optional AgentActions (Pre-Redaction Ed25519 Verify + Approach A Redaction)
       description: >
-        Requires ApiKeyAuth (`calls:ingest`) or BearerAuth. Enforces 500-turn / 1 MB
-        provisional limit, tenant isolation, synchronous Approach A in-memory PII
-        and secret redaction prior to canonical DB persistence, and deterministic
-        `(tenant_id, idempotency_key)` deduplication.
-        Idempotency-Key canonical rules: the idempotency key MAY be supplied via
-        the `Idempotency-Key` HTTP header, `body.idempotency_key`, or both. If
-        neither is provided, the request fails with `422`. If BOTH are supplied
-        and their trimmed values differ, the API rejects the request with `422`
-        (ambiguous idempotency key). Reusing an identical key with a different
-        `raw_content_sha256` fails with `409 Conflict`.
+        Requires ApiKeyAuth (`calls:ingest`) or BearerAuth. Execution order:
+        (1) authenticate principal & extract tenant_id, (2) enforce 500-turn / 1 MB
+        cap and Idempotency-Key consistency, (3) verify optional AgentAction Ed25519
+        event_signature in memory against tenant_signing_keys BEFORE redaction and
+        discard raw event_signature, (4) normalize NFC & redact ALL sensitive fields
+        (turn content, metadata, AgentAction arguments/authorization_context/action_result)
+        fail-closed before PostgreSQL write, and (5) deduplicate via internal keyed
+        HMAC-SHA256 `payload_hmac` on `(tenant_id, idempotency_key)`.
+        If redaction fails or times out, the request fails closed without storing
+        unredacted content. Reusing an identical key with a different payload_hmac
+        fails with `409 Conflict`; mismatched header/body Idempotency-Key returns `422`.
       security:
         - ApiKeyAuth: []
         - BearerAuth: []
@@ -271,16 +324,42 @@ paths:
     get:
       operationId: getCallDetail
       tags: [Calls & Evaluations]
-      summary: Retrieve redacted canonical call, turns, and actions (BOLA-protected)
+      summary: Retrieve redacted canonical call, turns, and redacted actions (BOLA-protected)
       parameters:
         - $ref: '#/components/parameters/CallIdPath'
       responses:
         '200':
-          description: Tenant-owned redacted call details
+          description: Tenant-owned redacted call details (pre-redaction digests omitted)
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/CallDetail'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
+        '404':
+          $ref: '#/components/responses/ProblemNotFound'
+
+  /api/v1/calls/{call_id}/integrity:
+    get:
+      operationId: getCallIntegrity
+      tags: [Calls & Evaluations]
+      summary: Retrieve server-verified call & action integrity metadata (Auditor / PlatformAdmin only; audited)
+      description: >
+        Restricted to `Auditor` or `PlatformAdmin` roles within tenant scope;
+        emits `AuditEvent(INTEGRITY_METADATA_READ)`. Returns server-verified
+        integrity flags, redacted turn SHA-256 digests, and action signature
+        verification summaries without exposing raw/pre-redaction unkeyed hashes.
+      parameters:
+        - $ref: '#/components/parameters/CallIdPath'
+      responses:
+        '200':
+          description: Audited integrity verification metadata
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CallIntegrityReport'
         '401':
           $ref: '#/components/responses/ProblemUnauthorized'
         '403':
@@ -1023,9 +1102,71 @@ components:
           items:
             $ref: '#/components/schemas/IngestCallRequest'
 
+    SigningKey:
+      type: object
+      required: [signing_key_id, tenant_id, key_id, algorithm, status, valid_from, created_at]
+      properties:
+        signing_key_id:
+          type: string
+          format: uuid
+        tenant_id:
+          type: string
+          format: uuid
+        voice_agent_id:
+          type: [string, 'null']
+          format: uuid
+        key_id:
+          type: string
+        algorithm:
+          type: string
+          enum: [Ed25519]
+        status:
+          type: string
+          enum: [ACTIVE, ROTATING_GRACE, REVOKED]
+        valid_from:
+          type: string
+          format: date-time
+        expires_at:
+          type: [string, 'null']
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+
+    SigningKeyListResponse:
+      allOf:
+        - $ref: '#/components/schemas/CursorPageEnvelope'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/SigningKey'
+
+    CreateSigningKeyRequest:
+      type: object
+      required: [key_id, algorithm, public_key]
+      properties:
+        voice_agent_id:
+          type: string
+          format: uuid
+        key_id:
+          type: string
+          pattern: '^[a-zA-Z0-9_.:-]{1,64}$'
+        algorithm:
+          type: string
+          enum: [Ed25519]
+        public_key:
+          type: string
+          description: PEM-encoded or base64 raw 32-byte Ed25519 public key (never a symmetric secret).
+        expires_at:
+          type: string
+          format: date-time
+
     IngestionReceipt:
       type: object
-      required: [ingestion_id, call_id, processing_status, duplicate, raw_content_sha256]
+      required: [ingestion_id, call_id, processing_status, duplicate, accepted_at]
       properties:
         ingestion_id:
           type: string
@@ -1037,9 +1178,9 @@ components:
           $ref: '#/components/schemas/ProcessingStatus'
         duplicate:
           type: boolean
-        raw_content_sha256:
+        accepted_at:
           type: string
-          pattern: '^[a-f0-9]{64}$'
+          format: date-time
 
     BatchIngestionResponse:
       type: object
@@ -1058,7 +1199,7 @@ components:
 
     CallSummary:
       type: object
-      required: [call_id, external_call_id, voice_agent_id, processing_status, coverage_status, raw_content_sha256, accepted_at]
+      required: [call_id, external_call_id, voice_agent_id, processing_status, coverage_status, accepted_at]
       properties:
         call_id:
           type: string
@@ -1072,9 +1213,6 @@ components:
           $ref: '#/components/schemas/ProcessingStatus'
         coverage_status:
           $ref: '#/components/schemas/CoverageStatus'
-        raw_content_sha256:
-          type: string
-          pattern: '^[a-f0-9]{64}$'
         accepted_at:
           type: string
           format: date-time
@@ -1092,7 +1230,7 @@ components:
 
     RedactedConversationTurn:
       type: object
-      required: [turn_id, sequence_number, speaker, redacted_content, content_hash, pii_entities_detected]
+      required: [turn_id, sequence_number, speaker, redacted_content, redacted_content_sha256, pii_entities_detected]
       properties:
         turn_id:
           type: string
@@ -1107,9 +1245,10 @@ components:
           enum: [AGENT, CUSTOMER, SYSTEM, UNKNOWN]
         redacted_content:
           type: string
-        content_hash:
+        redacted_content_sha256:
           type: string
           pattern: '^[a-f0-9]{64}$'
+          description: SHA-256 hex digest of post-redaction redacted_content only (safe for UI/EvidenceVerifier; pre-redaction digests are never exposed).
         pii_entities_detected:
           type: array
           items:
@@ -1139,14 +1278,22 @@ components:
           type: string
         tool_name:
           type: string
+        requested_action:
+          type: [string, 'null']
         action_status:
           type: string
           enum: [REQUESTED, ALLOWED, DENIED, EXECUTED, FAILED]
         redacted_arguments:
           type: object
           additionalProperties: true
-        redacted_result_summary:
-          type: [string, 'null']
+        redacted_authorization_context:
+          type: [object, 'null']
+          additionalProperties: true
+          description: Redacted & typed authorization context persisted under Approach A (never raw unredacted claims).
+        redacted_action_result:
+          type: [object, 'null']
+          additionalProperties: true
+          description: Redacted & typed action execution result persisted under Approach A (never raw free-text PII).
         source_auth_mode:
           type: string
           enum: [AUTHENTICATED_API_KEY, AUTHENTICATED_JWT, UNAUTHENTICATED_OR_BATCH, UNKNOWN]
@@ -1158,9 +1305,18 @@ components:
             - UPSTREAM_SIGNED_VERIFIED
             - AUTHENTICATED_CHANNEL_UNSIGNED
             - INVALID_SIGNATURE
+            - SIGNATURE_UNVERIFIABLE
             - UNVERIFIED_BATCH_INPUT
         signature_key_id:
           type: [string, 'null']
+        signature_algorithm:
+          type: [string, 'null']
+          enum: [Ed25519, null]
+        canonical_payload_version:
+          type: [string, 'null']
+        signature_verified_at:
+          type: [string, 'null']
+          format: date-time
         auth_context_trust:
           type: string
           enum:
@@ -1171,6 +1327,59 @@ components:
         timestamp:
           type: string
           format: date-time
+
+    CallIntegrityReport:
+      type: object
+      required:
+        - call_id
+        - dedup_digest_algorithm
+        - normalization_integrity_verified
+        - hash_key_id
+        - redacted_turn_digests
+        - action_integrity_summary
+      properties:
+        call_id:
+          type: string
+          format: uuid
+        dedup_digest_algorithm:
+          type: string
+          const: HMAC-SHA256
+        normalization_integrity_verified:
+          type: boolean
+        hash_key_id:
+          type: string
+        redacted_turn_digests:
+          type: array
+          items:
+            type: object
+            required: [turn_id, redacted_content_sha256]
+            properties:
+              turn_id:
+                type: string
+                format: uuid
+              redacted_content_sha256:
+                type: string
+                pattern: '^[a-f0-9]{64}$'
+        action_integrity_summary:
+          type: array
+          items:
+            type: object
+            required: [action_id, integrity_status]
+            properties:
+              action_id:
+                type: string
+                format: uuid
+              integrity_status:
+                type: string
+              signature_key_id:
+                type: [string, 'null']
+              signature_algorithm:
+                type: [string, 'null']
+              canonical_payload_version:
+                type: [string, 'null']
+              signature_verified_at:
+                type: [string, 'null']
+                format: date-time
 
     CallDetail:
       allOf:

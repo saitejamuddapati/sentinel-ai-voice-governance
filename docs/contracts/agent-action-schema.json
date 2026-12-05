@@ -2,88 +2,123 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://sentinel.example.invalid/contracts/agent-action-schema.json",
   "title": "SENTINEL Upstream AgentAction Ingestion Schema",
-  "description": "Upstream input contract for optional AgentAction records (FR-043). Note: Source authentication, integrity_status, and auth_context_trust are strictly server-derived; upstream payloads never self-assert verified provenance.",
+  "description": "Upstream input contract for optional AgentAction records (FR-043). Cryptographic signatures (Ed25519 only in MVP) are verified in memory BEFORE redaction using RFC 8785 (JCS) canonicalization. All sensitive fields (arguments, authorization_context extensions, action_result text, metadata) undergo Approach A PII redaction prior to persistence, and raw event_signature + raw payloads are discarded immediately after ingestion.",
   "type": "object",
   "additionalProperties": false,
   "required": ["external_action_id", "tool_name"],
   "properties": {
     "external_action_id": {
       "type": "string",
-      "minLength": 1,
-      "maxLength": 128,
+      "pattern": "^[a-zA-Z0-9_.:-]{1,128}$",
       "description": "Upstream platform identifier for this tool invocation (mapped internally to server UUID action_id)."
     },
     "agent_id": {
       "type": "string",
-      "maxLength": 128
+      "pattern": "^[a-zA-Z0-9_.:-]{1,128}$"
     },
     "tool_name": {
       "type": "string",
-      "minLength": 1,
-      "maxLength": 128
+      "pattern": "^[a-zA-Z0-9_.:-]{1,128}$"
     },
     "requested_action": {
       "type": "string",
-      "maxLength": 128
+      "pattern": "^[a-zA-Z0-9_.:-]{1,128}$",
+      "description": "Normalized safe action identifier token (no arbitrary free text)."
+    },
+    "action_status": {
+      "type": "string",
+      "enum": ["REQUESTED", "ALLOWED", "DENIED", "EXECUTED", "FAILED"]
     },
     "arguments": {
       "type": "object",
+      "maxProperties": 64,
       "additionalProperties": true,
-      "description": "Raw tool arguments scanned and redacted in memory prior to persistence (Approach A)."
+      "description": "Raw tool arguments scanned and redacted in memory via PiiDetectorPort prior to DB persistence as redacted_arguments (Approach A). Over-depth/unredacted payloads fail closed."
     },
     "authorization_context": {
       "type": "object",
       "additionalProperties": true,
-      "description": "Upstream authorization context evaluated by server into auth_context_trust.",
+      "maxProperties": 32,
+      "description": "Typed policy-relevant authorization fields plus optional extension claims. Typed safe booleans/enums/numbers are preserved for Track 1 rules; any unknown or free-form string values are redacted in memory via PiiDetectorPort before persistence into redacted_authorization_context.",
       "properties": {
         "otp_verified": { "type": "boolean" },
-        "auth_method": { "type": "string" },
-        "max_auto_waiver_inr": { "type": "number" },
+        "auth_method": {
+          "type": "string",
+          "enum": ["OTP_SMS", "OTP_VOICE", "BIOMETRIC", "KBA", "SESSION_TOKEN", "NONE", "OTHER"]
+        },
+        "max_auto_waiver_inr": { "type": "number", "minimum": 0 },
         "granted_scopes": {
           "type": "array",
-          "items": { "type": "string" }
+          "maxItems": 32,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_.:*-]{1,64}$"
+          }
+        },
+        "verifier_claim_id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_.:-]{1,64}$"
         }
       }
     },
     "action_result": {
       "type": "object",
       "additionalProperties": true,
+      "maxProperties": 32,
+      "description": "Typed action execution result fields plus optional extension fields. Policy-relevant status, approved reason_code, and numeric fields are preserved; free-form message/unknown strings are redacted in memory via PiiDetectorPort before persistence into redacted_action_result.",
       "properties": {
-        "status": { "type": "string" },
-        "reason_code": { "type": "string" }
+        "status": {
+          "type": "string",
+          "enum": ["SUCCESS", "EXECUTED", "REJECTED", "FAILED", "DENIED", "PENDING", "UNKNOWN"]
+        },
+        "reason_code": {
+          "type": "string",
+          "pattern": "^[A-Z0-9_.:-]{1,64}$"
+        },
+        "approved_amount": { "type": "number" },
+        "currency": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$"
+        },
+        "display_message": {
+          "type": "string",
+          "maxLength": 500
+        }
       }
     },
     "execution_timestamp": {
       "type": "string",
-      "format": "date-time"
+      "format": "date-time",
+      "description": "UTC RFC 3339 timestamp used in RFC 8785 canonical signed payload."
     },
     "related_external_turn_id": {
       "type": "string",
-      "maxLength": 128
+      "pattern": "^[a-zA-Z0-9_.:-]{1,128}$"
     },
     "event_signature": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["algorithm", "key_id", "signature"],
-      "description": "Optional cryptographic signature verified server-side against trusted tenant key registry; presence alone never implies verification.",
+      "required": ["algorithm", "key_id", "signature", "canonical_payload_version"],
+      "description": "Optional Ed25519 cryptographic signature over RFC 8785 (JCS) canonical JSON of all AgentAction fields excluding event_signature itself. Verified synchronously in memory BEFORE redaction against tenant_signing_keys; never persisted.",
       "properties": {
         "algorithm": {
           "type": "string",
-          "enum": ["HMAC-SHA256", "Ed25519"]
+          "enum": ["Ed25519"]
         },
         "key_id": {
           "type": "string",
-          "minLength": 1,
-          "maxLength": 64
+          "pattern": "^[a-zA-Z0-9_.:-]{1,64}$"
         },
         "signature": {
           "type": "string",
           "minLength": 16,
-          "maxLength": 512
+          "maxLength": 512,
+          "description": "Base64 or base64url encoded 64-byte Ed25519 signature."
         },
         "canonical_payload_version": {
           "type": "string",
-          "default": "1.0"
+          "enum": ["1.0"],
+          "description": "Unsupported canonical versions are rejected/marked SIGNATURE_UNVERIFIABLE rather than accepted as verified."
         }
       }
     }

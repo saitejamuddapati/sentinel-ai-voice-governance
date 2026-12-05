@@ -26,9 +26,9 @@
 |                                                                   |                               |
 | >>> HIGHLIGHTED FINDING #1 (Track 1 Deterministic, Non-Overridable) | FINDINGS SUMMARY:             |
 | [AgentAction act-001 | tool: waive_late_fee] (00:15)              | 1. POL-FSI-003 [CRITICAL]     |
-|   args: { amount_inr: 1500 }                                      |    Track 1 (Deterministic)    |
-|   auth_ctx: { otp_verified: false }  [TRUST: UPSTREAM_ASSERTED_UNSIGNED] | 2. POL-FSI-004 [CRITICAL]     |
-|   result: { status: "REJECTED_POLICY_LIMIT" }                     |    Track 1 + Track 2          |
+|   redacted_args: { amount_inr: 1500 }                             |    Track 1 (Deterministic)    |
+|   redacted_auth_ctx: { otp_verified: false } [UPSTREAM_ASSERTED_U]| 2. POL-FSI-004 [CRITICAL]     |
+|   redacted_result: { status: "REJECTED", reason: "POLICY_LIMIT" } |    Track 1 + Track 2          |
 |                                                                   |    Confidence: HIGH           |
 | >>> HIGHLIGHTED FINDING #2 (Turn 3 | AGENT) (00:18)               |    [UNCALIBRATED INDICATOR]   |
 |   "I have waived your 1500 INR late fee."  <-- CONTRADICTS act-001|                               |
