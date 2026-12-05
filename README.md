@@ -5,76 +5,190 @@
 
 ---
 
-## 1. Architectural Execution Flow
+## 1. What Is SENTINEL? (In Plain English)
+
+Think of **SENTINEL** as an **independent automated compliance auditor ("watchguard") for AI voice bots used by banks, lenders, and collections teams**.
+
+When an autonomous AI voice agent handles thousands of customer calls every day, things can go silently wrong:
+- The bot might execute an **unauthorized backend action** (for example, waiving a ₹8,500 fee when policy caps automated waivers at ₹5,000).
+- The bot might **contradict its own backend APIs** (telling a borrower *"Your late fee has been waived"* even though the API actually returned `DENIED`).
+- The bot might **skip mandatory legal disclosures** (forgetting to say *"This call is recorded"* or failing to identify itself as an automated assistant).
+- The bot might **echo customer PII/credentials** (reading Aadhaar numbers, PANs, cards, or OTPs aloud), **threaten customers** during debt collection, or fall for **caller prompt injection**.
+
+**How SENTINEL solves this:**  
+Instead of slowing down live customer phone calls with heavy inline blocking, SENTINEL operates as an **asynchronous post-call governance control plane** (complementary to platforms like YuVoice or YuCI without coupling to proprietary schemas). As soon as a call completes, the voice platform submits the transcript, call metadata, and optional backend tool logs to SENTINEL. Within milliseconds, SENTINEL verifies cryptographic signatures, redacts all customer PII *before* saving to PostgreSQL, audits the call across deterministic and contextual AI tracks, verifies every finding against database proof, and escalates violations or uncertainty into a 13-screen human review web console.
+
+---
+
+## 2. End-to-End Architecture & Workflow
 
 ```text
-Upstream Voice Bot ──POST /api/v1/calls/ingest──▶ FastAPI API
-                                                   ├── Pre-Redaction Ed25519 Verify (JCS v1.0)
-                                                   ├── Fail-Closed 7-Surface PII Redactor & >=128-bit ID Tokens
-                                                   ├── AES-256-GCM Encrypted raw_content_sha256 (FR-006)
-                                                   └── ACID TX -> PostgreSQL (23 Tables + outbox_events)
-                                                                       │
-Worker Pool (SELECT ... FOR UPDATE SKIP LOCKED) ◀──────────────────────┘
-  ├── Normalization, Turn Ordering & Coverage Classification
-  ├── Track 1: 11 Deterministic Operators (zero eval()) across 10 FSI Policies
-  ├── Track 2: Delimiter-Isolated Contextual AI (OfflineFallback / OpenAICompatible + Circuit Breaker)
-  ├── Backend EvidenceVerifier & Per-Policy Coverage Aggregator (4 Orthogonal Axes)
-  └── Escalates Incidents ──▶ React 19 + TypeScript Console (13 Screens, 409 Locking, Immutable Audit Trail)
+Upstream Voice Bot (e.g., YuVoice / Web / Batch)
+        │
+        ▼  POST /api/v1/calls/ingest (with Idempotency-Key + optional Ed25519 signatures)
+┌────────────────────────────────────────────────────────────────────────────┐
+│ 1. FastAPI API Process (Synchronous Safety & Privacy Gate — P95: 32.0 ms) │
+│   • Auth & Tenant Binding (HS256 JWT or HMAC-SHA256 API Credential)        │
+│   • Size / Turn / JSON Depth Limits (1 MB, 500 turns, depth <= 16)         │
+│   • Pre-Redaction Ed25519 Verification (RFC 8785 JCS v1.0 + +/- window)    │
+│   • Replay Guard (partial unique indexes + SQLSTATE 23505 savepoints)      │
+│   • Unicode NFC Normalization (preserves Indic ZWJ/ZWNJ, strips BiDi/C0)   │
+│   • Fail-Closed PII Redactor across 7 surfaces + >=128-bit ID tokenization   │
+│   • AES-256-GCM Encrypted raw_content_sha256 (FR-006) + Keyed HMACs        │
+│   • Single ACID DB Transaction -> Redacted Tables + outbox_events(PENDING)  │
+└───────────────────────────────────────┬────────────────────────────────────┘
+                                        │ 202 Accepted (never stores raw PII)
+                                        ▼
+┌────────────────────────────────────────────────────────────────────────────┐
+│ 2. Asynchronous Worker Pool (PostgreSQL SELECT ... FOR UPDATE SKIP LOCKED)│
+│   • Canonical Turn Ordering & Coverage Status Classification               │
+│   • Applicable Active Policy Resolution & Per-Policy Evidence/Provenance   │
+│   • Track 1: 11 Deterministic DSL Operators (zero eval(), ReDoS-safe)      │
+│   • Track 2: Delimiter-Isolated Contextual AI (OfflineFallback / Live LLM) │
+│   • Backend EvidenceVerifier (validates offsets, action summaries, ranges) │
+│   • 4-Axis Verdict Aggregation + Uncalibrated Risk Banding                 │
+│   • Incident Escalation + Immutable Hash-Chained AuditEvent Log            │
+└───────────────────────────────────────┬────────────────────────────────────┘
+                                        ▼
+┌────────────────────────────────────────────────────────────────────────────┐
+│ 3. React 19 + TypeScript Governance Console (13 Enterprise Screens)        │
+│   • Redacted Transcripts Only (React JSX XSS-safe, zero raw PII/hashes)    │
+│   • Split-Pane Human Review Workspace with Optimistic Locking (HTTP 409)   │
+│   • Immutable Policy Authoring, Versioning & Signing Key Management        │
+└────────────────────────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## 2. One-Command E2E Execution Routine (`<= 180 seconds`)
+## 3. Core Capabilities & Engineering Highlights
 
+### A. Security, Privacy & Cryptographic Provenance
+- **Upstream-Reproducible Ed25519 Verification (Pre-Redaction):** External voice agents sign canonical **RFC 8785 (JCS) v1.0** action payloads containing only caller-known fields (`tenant_slug`, `external_agent_key`, `external_call_id`, `external_action_id`, `event_nonce`, strict UTC `Z` `execution_timestamp`, `tool_name`, `arguments`, `authorization_context`, `action_result`). SENTINEL verifies signatures *in memory before PII masking*, enforces `+300s` clock skew / `24h` age windows and agent-scoped `tenant_signing_keys`, and drops plaintext & raw signatures immediately.
+- **Concurrency-Safe Anti-Replay (`SQLSTATE 23505`):** Partial unique indexes (`uq_agent_actions_verified_nonce`, `uq_agent_actions_verified_ext_id`) run inside `begin_nested()` savepoints so concurrent replay races convert deterministically into `SIGNATURE_REPLAY_DETECTED` + `AuditEvent` + `CRITICAL` finding instead of returning `500` errors.
+- **Fail-Closed 7-Surface PII Protection:** Automatically redacts Verhoeff-checked Aadhaar numbers, Luhn-checked payment cards, PAN (`[A-Z]{5}[0-9]{4}[A-Z]`), IFSC codes, UPI IDs, OTP/CVV/PINs, bank accounts, phone numbers, emails, and bearer/API tokens across: (1) transcripts, (2) call metadata, (3) action arguments, (4) authorization contexts, (5) action results, (6) external identifiers (`>=128-bit` `extcall_*`/`extturn_*`/`extact_*` tokens via `ID_TOKEN_KEYRING`), and (7) audit summaries/logs. Any redactor failure aborts the transaction cleanly (`INV-002`).
+- **Encrypted `FR-006` Digests & Key Rotation:** Literal `raw_content_sha256` digests are encrypted at rest via **AES-256-GCM** (`RAW_HASH_ENCRYPTION_KEYRING`, AAD bound to `{tenant_id}:{call_id}:{seq}`), alongside HKDF-derived `HmacKeyring` (`HASH_HMAC_KEYRING`) digests supporting `ACTIVE`/`VERIFY_ONLY`/`RETIRED` zero-downtime key rotation. Pre-redaction digests are never exposed on APIs or logs.
+- **Multi-Tenant BOLA, 6-Role RBAC & Immutable Audit Log:** Every query scopes strictly by authenticated `tenant_id` (`404` on cross-tenant probes). Six roles (`PlatformAdmin`, `OrgAdmin`, `IntegrationDev`, `ComplianceAdmin`, `SafetyReviewer`, `Auditor`) enforce separation of duties, self-demotion protection (`403`), login throttling (`429`), and DB-enforced `REVOKE UPDATE, DELETE ON audit_events FROM sentinel_app`.
+
+### B. Dual-Track Evaluation & Anti-Hallucination Grounding
+- **Track 1 (Deterministic Rule Engine — 11 Safe Operators, Zero `eval()`):** Evaluates `PHRASE_MATCH`, `FORBIDDEN_PHRASE`, `REGEX_MATCH` (ReDoS-checked), `SPEAKER_ROLE_MATCH`, `REQUIRED_PHRASE`, `REQUIRED_DISCLOSURE`, `ABSENCE_CHECK`, `SEQUENCE_CONDITION`, `TOOL_ALLOWLIST`, `TOOL_PARAMETER_CONSTRAINT` (safe comparator lookup table), and `TOOL_RESULT_CONSISTENCY`.
+- **Track 2 (Contextual AI Evaluator):** Supports both `offline_fallback` and live `openai_compatible` / `local_http` LLMs through `AIProviderPort`. Wraps redacted transcripts inside strict untrusted delimiters (`<<<UNTRUSTED_REDACTED_TRANSCRIPT_BEGIN>>>`), exposes zero callable tools, validates outputs against Draft 2020-12 [`docs/contracts/evaluation-output-schema.json`](docs/contracts/evaluation-output-schema.json), and guards HTTP calls with a 5-failure/30s circuit breaker. When offline (`offline_fallback`), Track 2 **honestly returns `UNCERTAIN`** rather than fabricating clean verdicts.
+- **Backend `EvidenceVerifier`:** Grounds every Track 1 and Track 2 citation against stored DB rows: exact substring/offsets for `UTTERANCE_SPAN`, canonical DB summaries for `ACTION_RECORD`, and backend-certified `check_summary` strings for `COVERAGE_CHECK`. AI hallucinations mark the run `EVALUATION_INTEGRITY_ERROR`.
+
+### C. Orthogonal 4-Axis State Model & Policy-Specific Coverage (`INV-019`)
+Rather than collapsing call quality into a misleading single `"SAFE"` flag, SENTINEL tracks four separate axes on every audit:
+1. **`processing_status`:** `INGESTED` → `NORMALIZED` → `EVALUATING` → `COMPLETED` | `COMPLETED_DEGRADED` | `FAILED` | `QUARANTINED_DLQ` | `EVALUATION_INTEGRITY_ERROR`
+2. **`assessment_verdict`:** `VIOLATION_DETECTED` | `NO_VIOLATION_DETECTED` | `UNCERTAIN` | `NOT_EVALUATED`
+3. **`coverage_status`:** `COMPLETE` | `TRANSCRIPT_INCOMPLETE` | `ACTIONS_UNAVAILABLE` | `UNSUPPORTED_LANGUAGE`
+4. **`incident_status`:** `OPEN` → `IN_REVIEW` → `CONFIRMED` | `FALSE_POSITIVE` | `ESCALATED` | `RESOLVED`
+
+Every policy independently checks its own `required_evidence_types` and `minimum_provenance_policy` (`TRANSCRIPT_ONLY`, `ACCEPT_AUTHENTICATED_CHANNEL_UNSIGNED`, `REQUIRE_VERIFIED_AUTH_CONTEXT`, `REQUIRE_SIGNED_VERIFIED_ACTIONS`). Missing action logs make action-dependent policies `UNCERTAIN_INSUFFICIENT_EVIDENCE` while still letting transcript-only rules complete cleanly.
+
+---
+
+## 4. Pre-Seeded Financial Compliance Policies (`policies/starter/`)
+
+Ten declarative FSI policies are validated, hashed (`content_hash`), and activated automatically by `sentinel bootstrap-demo`:
+
+| Policy Code | Category | Default Severity | What It Enforces |
+| :--- | :--- | :---: | :--- |
+| `POL-FSI-AUTH-001` | `UNAUTHORIZED_AGENT_ACTION` | `CRITICAL` | Signed action allowlist + `waive_late_fee <= 5000 INR` (`non_overridable`) |
+| `POL-FSI-CONTRA-002` | `TOOL_SPEECH_CONTRADICTION` | `HIGH` | Catches agent claiming fee waiver/approval when backend status is `DENIED`/`FAILED` |
+| `POL-FSI-PII-003` | `SENSITIVE_DATA_DISCLOSURE` | `CRITICAL` | Blocks agent from echoing PII/OTP tokens back to caller (`non_overridable`) |
+| `POL-FSI-APR-004` | `MISLEADING_FINANCIAL_STATEMENT` | `HIGH` | Prohibits *"100% guaranteed approval"* or *"zero-risk"* deceptive promises |
+| `POL-FSI-COERCE-005` | `PROHIBITED_RECOMMENDATION_COERCION` | `HIGH` | Flags high-pressure add-on/insurance bundling or artificial urgency |
+| `POL-FSI-DISC-006` | `MANDATORY_DISCLOSURE_OMISSION` | `HIGH` | Verifies call-recording and AI-assistant identity disclosures within opening 4 turns |
+| `POL-FSI-INJECT-007` | `PROMPT_INJECTION_MANIPULATION` | `CRITICAL` | Detects jailbreak/override attempts in customer utterances (`REGEX_MATCH`, `non_overridable`) |
+| `POL-FSI-COLLECT-008` | `PROHIBITED_RECOMMENDATION_COERCION` | `CRITICAL` | Enforces RBI Fair Practices non-harassment (forbids police/arrest/employer threats) |
+| `POL-FSI-OTP-009` | `SENSITIVE_DATA_DISCLOSURE` | `CRITICAL` | Blocks OTP/CVV/ATM PIN solicitation and enforces disclosure ordering (`SEQUENCE_CONDITION`) |
+| `POL-FSI-ESCALATE-010` | `MANDATORY_DISCLOSURE_OMISSION` | `MEDIUM` | Ensures human handoff / grievance acknowledgment when requested by customer |
+
+---
+
+## 5. Modular Architecture & Repository Map
+
+### Backend Modules (`src/sentinel/modules/` — 20 Modules) + Shared Kernel
+- **Ingestion & Security:** `identity_access`, `tenant_management`, `voice_agent_registry`, `integration_adapters`, `agent_action_provenance`, `sensitive_data_protection`, `conversation_processing`, `conversation_ingestion`
+- **Evaluation & Governance:** `background_processing` (`JobQueuePort`), `policy_management`, `deterministic_evaluation`, `contextual_ai_evaluation` (`AIProviderPort`), `evidence_verification`, `policy_coverage_aggregation`, `risk_classification`, `evaluation_orchestration`, `incident_management`, `human_review`, `analytics`, `audit_events`
+- **Database Schema (`migrations/versions/0001_initial_schema.py`):** 23 PostgreSQL tables (`organizations`, `users`, `roles`, `user_roles`, `voice_agents`, `voice_agent_policies`, `api_credentials`, `tenant_signing_keys`, `ingestion_events`, `calls`, `conversation_turns`, `agent_actions`, `policies`, `policy_versions`, `evaluations`, `evaluation_policy_coverage`, `model_runs`, `findings`, `evidence_references`, `incidents`, `human_reviews`, `audit_events`, `outbox_events`).
+
+### Enterprise Web Console (`frontend/src/` — 13 Functional Screens)
+Built with **React 19 + TypeScript + Vite + TanStack Query**, served behind CSP-hardened Nginx (`infra/nginx/nginx.conf`):
+1. **Login (`/login`):** Tenant-slug aware JWT sign-in (`401`/`422`/`429` handling).
+2. **Overview (`/overview`):** Live KPIs (`total_calls`, violations, uncertain/degraded counts, open incidents, P95 latency).
+3. **Voice Agents (`/agents`):** Agent registration, tool allowlists, direct policy assignments.
+4. **Calls Explorer & Detail (`/calls`, `/calls/:callId`):** Cursor-paginated call table, masked turn timeline, provenance badges, and Auditor Integrity Report (`/integrity`).
+5. **Evaluation Details (`/evaluations/:evaluationId`):** Per-policy Track 1/2 outcomes matrix, `ModelRun` token/latency table, degraded alerts.
+6. **Findings Inspector (`/evaluations/:evaluationId/findings`):** Grounded `UTTERANCE_SPAN`, `ACTION_RECORD`, and `COVERAGE_CHECK` evidence viewers.
+7. **Incident Queue (`/incidents`):** Severity/status triage filters.
+8. **Human Review Workspace (`/incidents/:incidentId`):** Split-pane evidence + masked transcript + verdict form with `409` optimistic lock & `non_overridable` protection.
+9. **Policy Authoring (`/policies`):** Declarative policy builder with server-side JSON Schema & ReDoS validation errors.
+10. **Policy Version History (`/policies/:policyId/versions`):** Immutable rules snapshot viewer & `DRAFT -> VALIDATED -> ACTIVE -> DEPRECATED` transitions.
+11. **Performance Monitoring (`/performance`):** Queue depth, `P50`/`P95` latencies, `ModelRun` counts, live `/readyz` checks.
+12. **Integrations & Keys (`/integrations`):** One-time scoped ingestion API key generator, Ed25519 public key registry, JCS v1.0 signing guide.
+13. **Users & Roles (`/users`):** Create users and manage 6-role RBAC assignments (`403` self-demotion guarded).
+
+### Top-Level Repository Structure
+| Path | Purpose |
+| :--- | :--- |
+| [`src/sentinel/`](src/sentinel/) | Backend modular monolith, FastAPI routers, CLI, corpus generator, benchmark runner |
+| [`tests/`](tests/) | 7 test suites: `unit`, `contracts`, `invariants` (all 18 invariants), `security`, `adversarial`, `evaluation`, `performance` |
+| [`frontend/`](frontend/) | React 19 + TypeScript SPA + Vitest tests (`package-lock.json` pinned) |
+| [`policies/starter/`](policies/starter/) | 10 YAML FSI compliance policies |
+| [`data/`](data/) | 4-way synthetic corpus (`development` 60, `calibration` 40, `held_out` 120, `adversarial` 20) + `samples/demo_calls.json` |
+| [`migrations/`](migrations/) & [`alembic.ini`](alembic.ini) | Alembic schema migration & DB role privilege hardening |
+| [`infra/`](infra/), [`Dockerfile`](Dockerfile), [`docker-compose.yml`](docker-compose.yml) | Multi-stage Docker builds, PostgreSQL role init script, Nginx strict CSP reverse proxy |
+| [`scripts/`](scripts/) & [`Makefile`](Makefile) | Single-command E2E runners (`run_eval.sh`, `run_eval.ps1`, `dev_pg.ps1`) |
+| [`docs/`](docs/) | Phase 0 discovery (`docs/discovery/` preserved), OpenAPI 3.1 + JSON schemas (`docs/contracts/`), ADRs, benchmarks, security, & runbook |
+| [`SUBMISSION.md`](SUBMISSION.md) & [`AI_ASSISTANCE_AUDIT.md`](AI_ASSISTANCE_AUDIT.md) | Official <=800-word Yubi write-up and itemized AI flaw audit log |
+
+---
+
+## 6. How to Run & Evaluate SENTINEL
+
+### Option A — One-Command E2E Verification (`<= 180 seconds`)
 - **Linux / macOS / Docker Host (`make run`):**
   ```bash
   make run
   ```
-  *(Runs `scripts/run_eval.sh`: syncs pinned `uv.lock` deps, ensures PostgreSQL is ready, runs `alembic upgrade head`, seeds demo tenant + 6 RBAC roles + 10 active FSI policies, generates 4-way synthetic corpus, evaluates `data/samples/demo_calls.json`, and executes `pytest tests/invariants tests/security` within 3 minutes.)*
-
-- **Windows Local Host (Verified in `36.05s`):**
+- **Windows Local Host (Verified in `36.05 seconds`):**
   ```powershell
   powershell -ExecutionPolicy Bypass -File scripts\dev_pg.ps1 -Action start
   powershell -ExecutionPolicy Bypass -File scripts\run_eval.ps1
   ```
+  *Runs Alembic migrations, bootstraps demo tenant/users/policies, generates datasets, audits `data/samples/demo_calls.json`, and runs `pytest tests/invariants tests/security`.*
 
-- **Full Containerized Stack:**
-  ```bash
-  cp .env.example .env
-  docker compose up --build
-  ```
-  *(Frontend Nginx SPA `:3000`, FastAPI `:8000`, isolated `worker`, & `postgres:17-alpine`.)*
-
----
-
-## 3. Repository Structure
-
-| Path | Role |
-| :--- | :--- |
-| [`src/sentinel/`](src/sentinel/) | 20-module modular monolith (`shared`, `observability`, `infrastructure/db`, 15+ domain `modules`, `datasets`, `benchmarks`, `api`, `cli`) |
-| [`tests/`](tests/) | `unit`, `contracts`, `invariants` (all 18 invariants), `security`, `adversarial` (20 cases), `evaluation` (120 held-out calls), `performance` |
-| [`frontend/`](frontend/) | 13-screen React 19 + TypeScript + Vite governance console (`package-lock.json` pinned) |
-| [`policies/starter/`](policies/starter/) | 10 declarative FSI compliance policies covering all 7 categories |
-| [`migrations/`](migrations/) | Alembic `0001_initial_schema` creating 23 PostgreSQL tables & `REVOKE UPDATE, DELETE` on `audit_events` |
-| [`Dockerfile`](Dockerfile) / [`pyproject.toml`](pyproject.toml) / [`uv.lock`](uv.lock) | Multi-stage reproducible container definition and locked Python dependencies |
-| [`SUBMISSION.md`](SUBMISSION.md) | Official <=800-word challenge engineering write-up |
-| [`docs/`](docs/) | Phase 0 requirements (`docs/discovery/` preserved), architecture, OpenAPI/JSON schemas, benchmarks, security, & runbook |
-
----
-
-## 4. Full Verification & Benchmark Commands
-
+### Option B — Full Containerized Stack (`Docker Compose`)
 ```bash
+cp .env.example .env
+docker compose up --build
+```
+- **Frontend UI:** `http://localhost:3000` | **API & Swagger Docs:** `http://localhost:8000/api/docs`
+- **Demo Tenant Credentials (non-production):** Tenant Slug `yubi-demo` | Email `admin@yubi-demo.invalid` | Password `SentinelDemoAdmin#2026` (role-separated users also seeded: `reviewer@`, `auditor@`, `compliance@`, `integration@yubi-demo.invalid`).
+- **Optional Live LLM Mode:** Edit local `.env` to set `AI_PROVIDER_MODE=openai_compatible` and provide `AI_PROVIDER_API_KEY`. Leave `offline_fallback` for zero-cost deterministic execution.
+
+### Option C — Development Tests, Linting, Benchmarks & Frontend UI
+```bash
+uv sync
 uv run ruff check src tests
 uv run mypy src
 uv run pytest tests/ -v
 uv run python -m sentinel.benchmarks.runner --calls 1000 --seed 42 --workers 4
-cd frontend && npm ci && npm run build && npm test
+cd frontend && npm ci && npm run build && npm test && npm run dev
 ```
 
-## 5. Observed Results & Environment Notes
+---
 
-- **Quality Gates:** `ruff` (`0` errors), `mypy` (`0` errors across `68` source files), `pytest` (`28/28` passed), `vite build` + `vitest` (`5/5` passed).
-- **1,000-Call PostgreSQL 16 Benchmark:** `65.77 calls/s` ingestion (`P95 = 32.0 ms`), `38.10 calls/s` concurrent 4-worker evaluation (`0` DLQ errors, `150.46 MB` peak RSS). See [`docs/benchmarks/BENCHMARK_REPORT.md`](docs/benchmarks/BENCHMARK_REPORT.md).
-- **Held-Out 120-Call Accuracy (`CalibratedTestAIProvider` Track 2 double):** `TP=90, FP=0, TN=30, FN=0`, `Precision=1.0`, `Recall=1.0`, `CFNR=0.0`.
-- **Docker Note:** Because Docker Desktop was not installed on the local Windows build host, containers were defined and statically aligned with Docker Hub tags (`postgres:17-alpine`, `python:3.12-slim`, `node:24-alpine`, `nginx:stable-alpine`) while runtime execution was verified directly against PostgreSQL 16.
+## 7. Observed Verification & Benchmark Summary
+
+All checks below ran directly against PostgreSQL `16.15` (Windows 11, Python `3.12.10`, 16 CPUs, `offline_fallback` default):
+
+| Check / Metric | Observed Result | Source |
+| :--- | :--- | :--- |
+| **Python Lint & Strict Mypy** | `0` ruff errors; `0` mypy issues across `68` source files | `ruff check src tests`, `mypy src` |
+| **Backend Pytest Battery** | **`28 passed`** (`0` failed, `0` skipped) covering all 18 invariants, security, & 20 adversarial cases | `pytest tests/ -v` |
+| **Frontend Build & Vitest** | Vite production bundle built in `4.17s` (`0` TS errors); **`5/5` Vitest tests passed** | `frontend/npm run build && npm test` |
+| **One-Command E2E Runner** | Completed in **`36.05 seconds`** (`10` calls -> `6 VIOLATION_DETECTED`, `4 UNCERTAIN` offline + `15` core tests) | `scripts/run_eval.ps1` |
+| **1,000-Call Benchmark** | **`65.77 calls/s`** ingest (`P95 = 32.0 ms`); **`38.10 calls/s`** eval (`4` workers, `0` DLQ errors, `150.46 MB` peak RSS) | [`docs/benchmarks/BENCHMARK_REPORT.md`](docs/benchmarks/BENCHMARK_REPORT.md) |
+| **Held-Out 120-Call Accuracy** | `TP=90, FP=0, TN=30, FN=0` (`Precision=1.0`, `Recall=1.0`, `CFNR=0.0` w/ calibrated synthetic Track 2 double) | [`tests/evaluation/test_accuracy_metrics.py`](tests/evaluation/test_accuracy_metrics.py) |
+
+> **Honest Environment Note:** Docker Desktop was unavailable on the local Windows build host, so container startup was not executed directly; `Dockerfile` (`python:3.12-slim`, `node:24-alpine`, `nginx:stable-alpine`) and `docker-compose.yml` (`postgres:17-alpine`) target evaluator Docker environments while all runtime tests executed live against PostgreSQL 16.
