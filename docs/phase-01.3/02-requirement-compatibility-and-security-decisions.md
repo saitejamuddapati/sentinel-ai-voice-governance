@@ -7,11 +7,12 @@
 
 ## 1. Phase 0 `FR-006` Hash Compatibility Decision (`COR-016`)
 - **Authoritative Requirement (`docs/discovery/03-functional-requirements.md`, unchanged):** `FR-006` specifies preserving `raw_content_sha256` during Unicode-safe normalization.
-- **Architectural Refinement (`COR-010` + `COR-016`):**
-  1. `raw_content_sha256` ($\text{SHA-256}(\text{raw\_utf8})$) is computed transiently in memory at ingestion if needed for pre-normalization checksum verification, and is immediately discarded without DB persistence or API/log exposure.
-  2. Persistent DB verification columns store tenant-scoped, domain-separated **keyed HMAC-SHA256** digests (`raw_content_hmac`, `normalized_content_hmac`, `payload_hmac`) keyed by an external HMAC keyring (`HASH_HMAC_ACTIVE_KEY_ID` / `HASH_HMAC_KEYRING`) via `HKDF-SHA256`.
-  3. **Mathematical Precision:** Unkeyed SHA-256 and keyed HMAC-SHA256 are mathematically distinct primitives; HMAC is adopted solely for pre-redaction digests to mitigate offline brute-force dictionary/correlation attacks on low-entropy utterance segments (`OTP`, `PAN`), and **neither** primitive replaces encryption or constitutes anonymization.
-  4. Post-redaction binding uses standard SHA-256 (`redacted_content_sha256`) on redacted strings only.
+- **Architectural Refinement (`COR-010`, `COR-016`, Phase 2 Preflight Item 5):**
+  1. Unkeyed `raw_content_sha256` ($\text{SHA-256}(\text{raw\_utf8})$) is computed ephemerally in memory at ingestion if needed for transient preprocessing checks and is **immediately discarded** prior to DB commit—never persisted in PostgreSQL and never exposed on APIs or logs.
+  2. Persistent DB verification columns store tenant-scoped, domain-separated **keyed HMAC-SHA256** digests (`raw_content_hmac`, `normalized_content_hmac`, `payload_hmac`) keyed by `HASH_HMAC_KEYRING` via `HKDF-SHA256`, while identifier uniqueness tokenization uses a separate long-lived `>=128-bit` `ID_TOKEN_KEYRING`.
+  3. **Mathematical Precision:** Unkeyed SHA-256 and keyed HMAC-SHA256 are **not** mathematically equivalent primitives; **neither** primitive replaces encryption or constitutes anonymization.
+  4. **Formal Approval Notice:** Replacing literal persisted unkeyed `raw_content_sha256` with keyed `raw_content_hmac` is recorded explicitly as a **formal security refinement requiring explicit Phase 0 owner approval before claiming literal unkeyed-SHA-256 parity with `FR-006`** (if literal unkeyed SHA-256 persistence is mandated by the owner alongside HMACs, it must use a separate KMS-encrypted column/vault mirroring `FR-014` Tier B isolation).
+  5. Post-redaction binding uses standard SHA-256 (`redacted_content_sha256`) on redacted strings only.
 
 ## 2. Phase 0 `FR-043` Signature Provenance Mapping & `OQ-019` (`COR-014`)
 - **Non-Destructive Compatibility:** Phase 0 `FR-043` (`signature_verified`: `true`, `false`, `NOT_APPLICABLE`) maps cleanly to authoritative `agent_actions.integrity_status` across all 6 mutually exclusive states (`UPSTREAM_SIGNED_VERIFIED`, `INVALID_SIGNATURE`, `SIGNATURE_REPLAY_DETECTED`, `SIGNATURE_UNVERIFIABLE`, `AUTHENTICATED_CHANNEL_UNSIGNED`, `UNVERIFIED_BATCH_INPUT`) without reintroducing redundant boolean columns.

@@ -192,24 +192,30 @@ paths:
       summary: Ingest single completed call with optional AgentActions (Context-Bound Ed25519 Verify + Replay Check + Identifier & Fail-Closed Approach A Redaction)
       description: >
         Requires ApiKeyAuth (`calls:ingest`) or BearerAuth. Execution order:
-        (1) authenticate principal & resolve `tenant_id` and `VoiceAgent`,
+        (1) authenticate principal & resolve internal `tenant_id` (`organizations.slug`
+        = `tenant_slug`) and `VoiceAgent` (`voice_agent_id`, `external_agent_key`),
         (2) enforce 500-turn / 1 MB / JSON depth caps and `Idempotency-Key`
         consistency (`422` on mismatch), (3) check idempotency using stored
         `ingestion_events.hash_key_id` across the versioned HMAC keyring
         (`ACTIVE` / `VERIFY_ONLY`) to separate legitimate retries (`200`) from
         payload conflicts (`409`), (4) verify optional Ed25519 `event_signature`
-        in memory BEFORE redaction using context-bound RFC 8785 (JCS) v1.0
-        bytes (tenant + agent + call + event_nonce + raw action) against scoped
-        `tenant_signing_keys` (`tenant_id` AND `voice_agent_id IS NULL OR match`)
-        and check cross-call nonce replay (`SIGNATURE_REPLAY_DETECTED`),
-        (5) discard raw `event_signature`, run `PiiDetectorPort` identifier scan /
-        keyed tokenization (`external_call_id`, `external_turn_id`,
-        `external_action_id`), tool catalog validation, Unicode NFC normalization,
-        and fail-closed Approach A redaction across turns, metadata, `arguments`,
-        `authorization_context`, and `action_result`, and (6) persist redacted
-        records with keyed internal HMACs (`ACTIVE` `hash_key_id`). If redaction
-        fails or old retry HMAC key is unavailable, fail closed without storing
-        unredacted content.
+        (which REQUIRES strict UTC `Z` `execution_timestamp` within `+300s`
+        future skew and `24h` replay window) in memory BEFORE redaction using
+        the upstream-reproducible RFC 8785 (JCS) v1.0 envelope (`tenant_slug`,
+        `external_agent_key`, `external_call_id`, `external_action_id`,
+        `event_nonce`, `execution_timestamp`, raw action content—never requiring
+        internal DB UUIDs from signer) against scoped `tenant_signing_keys`
+        (`tenant_id` AND `voice_agent_id IS NULL OR match`), checking anti-replay
+        with concurrency-safe `SQLSTATE 23505` savepoint handling
+        (`SIGNATURE_REPLAY_DETECTED`, never unhandled `500`), (5) discard raw
+        `event_signature`, run `PiiDetectorPort` identifier scan / >=128-bit
+        versioned HMAC tokenization (`external_call_id`, `external_turn_id`,
+        `external_action_id` via `ID_TOKEN_KEYRING`), tool catalog validation,
+        Unicode NFC normalization, and fail-closed Approach A redaction across
+        turns, metadata, `arguments`, `authorization_context`, and `action_result`,
+        and (6) persist redacted records with keyed internal HMACs (`ACTIVE`
+        `hash_key_id`). If redaction fails or old retry HMAC key is unavailable,
+        fail closed without storing unredacted content.
       security:
         - ApiKeyAuth: []
         - BearerAuth: []
@@ -1048,7 +1054,7 @@ components:
               type: string
               minLength: 1
               maxLength: 128
-              description: Untrusted upstream call identifier (subject to PII scan + deterministic keyed tokenization `extcall_<hmac16>` or `422` rejection prior to persistence, `COR-015`).
+              description: Untrusted upstream call identifier (subject to PII scan + >=128-bit deterministic versioned keyed tokenization `extcall_<keytag>_<32hex>` via `ID_TOKEN_KEYRING` or `422` rejection prior to persistence, Preflight Item 4).
             voice_agent_id:
               type: string
               format: uuid
@@ -1083,7 +1089,7 @@ components:
             properties:
               external_turn_id:
                 type: string
-                description: Optional untrusted upstream turn identifier (scanned for PII & tokenized via keyed HMAC preserving turn/action correlation; server assigns internal UUID `turn_id`).
+                description: Optional untrusted upstream turn identifier (scanned for PII & tokenized via >=128-bit `ID_TOKEN_KEYRING` preserving turn/action correlation; server assigns internal UUID `turn_id`).
               speaker:
                 type: string
                 enum: [AGENT, CUSTOMER, SYSTEM, UNKNOWN]

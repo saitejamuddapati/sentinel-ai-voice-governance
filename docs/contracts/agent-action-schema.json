@@ -2,20 +2,23 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://sentinel.example.invalid/contracts/agent-action-schema.json",
   "title": "SENTINEL Upstream AgentAction Ingestion Schema",
-  "description": "Upstream input contract for optional AgentAction records (FR-043, COR-014, COR-015). Cryptographic signatures (Ed25519 only in MVP) are verified in memory BEFORE redaction/identifier tokenization against a context-bound RFC 8785 (JCS) envelope incorporating authenticated tenant_id, resolved VoiceAgent (voice_agent_id / external_agent_key), external_call_id, event_nonce, execution_timestamp, and all raw action content excluding event_signature.signature. NOTE: Pattern regexes on external_* and identifier fields enforce syntax bounds ONLY and DO NOT constitute PII protection; all untrusted identifier and JSON/text fields undergo mandatory post-verification Approach A PII scanning/tokenization or catalog validation prior to persistence.",
+  "description": "Upstream input contract for optional AgentAction records (FR-043, COR-014, COR-015, Phase 2 Preflight). Cryptographic signatures (Ed25519 only in MVP) are verified in memory BEFORE redaction/tokenization against an upstream-reproducible context-bound RFC 8785 (JCS) v1.0 envelope incorporating provisioned tenant_slug, external_agent_key, external_call_id, external_action_id, event_nonce, mandatory UTC RFC 3339 execution_timestamp, signing metadata, and raw action content (zero internal DB UUIDs required from signer). Untrusted external_* and identifier fields enforce syntax bounds ONLY and undergo post-verification Approach A PII scanning, >=128-bit versioned keyed tokenization, or catalog validation before persistence.",
   "type": "object",
   "additionalProperties": false,
   "required": ["external_action_id", "tool_name"],
+  "dependentRequired": {
+    "event_signature": ["execution_timestamp"]
+  },
   "properties": {
     "external_action_id": {
       "type": "string",
       "pattern": "^[a-zA-Z0-9_.:-]{1,128}$",
-      "description": "Untrusted upstream event identifier. MUST pass PiiDetectorPort scan after signature verification; PII-like values (PAN, phone, email, Aadhaar, UPI) are domain-tokenized via keyed HMAC (extact_<hmac16>) or rejected 422 before DB storage."
+      "description": "Untrusted upstream event identifier. Included raw in Ed25519 verification first; afterward scanned for PII and, if sensitive, tokenized to >=128-bit HMAC format extact_<keytag>_<32hex> via ID_TOKEN_KEYRING before DB storage."
     },
     "agent_id": {
       "type": "string",
       "pattern": "^[a-zA-Z0-9_.:-]{1,128}$",
-      "description": "Optional upstream agent identifier cross-checked against enclosing registered VoiceAgent; never used to override server-derived source_identity."
+      "description": "Optional upstream agent identifier; when present alongside event_signature it must match the enclosing registered external_agent_key. Never overrides server-derived source_identity."
     },
     "tool_name": {
       "type": "string",
@@ -41,7 +44,7 @@
       "type": "object",
       "additionalProperties": true,
       "maxProperties": 32,
-      "description": "Typed policy-relevant authorization fields plus optional extension claims. Typed safe booleans/enums/numbers are preserved for Track 1 rules; verifier_claim_id and any unknown or free-form string values undergo mandatory PiiDetectorPort redaction before persistence into redacted_authorization_context.",
+      "description": "Typed policy-relevant authorization fields plus optional extension claims. Typed safe booleans/enums/numbers are preserved for Track 1 rules; verifier_claim_id and unknown/free-form string values undergo mandatory PiiDetectorPort redaction before persistence into redacted_authorization_context.",
       "properties": {
         "otp_verified": { "type": "boolean" },
         "auth_method": {
@@ -92,18 +95,18 @@
     "execution_timestamp": {
       "type": "string",
       "format": "date-time",
-      "description": "UTC RFC 3339 timestamp used in RFC 8785 context-bound canonical signed envelope and bounded replay-skew checks."
+      "description": "Action execution timestamp in RFC 3339 format. MANDATORY and MUST use strict UTC 'Z' notation (YYYY-MM-DDTHH:MM:SS[.sss]Z) whenever event_signature is present; enforced within +300s future skew and MAX_SIGNED_ACTION_AGE (default 24h) live window."
     },
     "related_external_turn_id": {
       "type": "string",
       "pattern": "^[a-zA-Z0-9_.:-]{1,128}$",
-      "description": "Untrusted upstream turn reference. Subject to PiiDetectorPort scan and deterministic keyed tokenization preserving correlation without plaintext PII."
+      "description": "Untrusted upstream turn reference. Verified raw in Ed25519 envelope first, then PII-scanned and tokenized via >=128-bit ID_TOKEN_KEYRING (extturn_<keytag>_<32hex>) preserving turn/action correlation."
     },
     "event_signature": {
       "type": "object",
       "additionalProperties": false,
       "required": ["algorithm", "key_id", "signature", "canonical_payload_version", "event_nonce"],
-      "description": "Optional Ed25519 cryptographic signature over RFC 8785 (JCS) canonical JSON binding {canonical_payload_version, algorithm, key_id, event_nonce, tenant_id, voice_agent_id, external_agent_key, external_call_id, external_action_id, execution_timestamp, tool_name, requested_action, action_status, arguments, authorization_context, action_result, related_external_turn_id} (excluding event_signature.signature). Verified synchronously BEFORE redaction against tenant_signing_keys (enforcing tenant_id + optional voice_agent_id scope) and anti-replay index; raw signature discarded after tx.",
+      "description": "Optional Ed25519 signature over RFC 8785 (JCS) canonical JSON binding {canonical_payload_version, algorithm, key_id, event_nonce, tenant_slug, external_agent_key, external_call_id, external_action_id, execution_timestamp, tool_name, requested_action, action_status, arguments, authorization_context, action_result, related_external_turn_id} (excluding event_signature.signature). Only upstream-known provisioned identifiers (tenant_slug, external_agent_key, external_call_id) are signed; SENTINEL derives internal tenant_id and voice_agent_id server-side.",
       "properties": {
         "algorithm": {
           "type": "string",
@@ -112,7 +115,7 @@
         "key_id": {
           "type": "string",
           "pattern": "^[a-zA-Z0-9_.:-]{1,64}$",
-          "description": "Validated against tenant_signing_keys; unregistered key_ids trigger SIGNATURE_UNVERIFIABLE and are redacted if containing PII-like patterns."
+          "description": "Validated against tenant_signing_keys; unregistered key_ids trigger SIGNATURE_UNVERIFIABLE and are masked if containing PII-like patterns."
         },
         "signature": {
           "type": "string",
@@ -123,14 +126,29 @@
         "canonical_payload_version": {
           "type": "string",
           "enum": ["1.0"],
-          "description": "Context-bound canonical envelope v1.0. Unsupported versions mark SIGNATURE_UNVERIFIABLE."
+          "description": "Upstream-reproducible context-bound canonical envelope v1.0. Unsupported versions mark SIGNATURE_UNVERIFIABLE."
         },
         "event_nonce": {
           "type": "string",
           "pattern": "^[a-zA-Z0-9_.:-]{16,128}$",
-          "description": "Unique upstream cryptographic nonce/event ID bound into the signed envelope to prevent cross-call signature replay."
+          "description": "Unique upstream cryptographic nonce/event ID bound into the signed envelope and enforced concurrency-safely via DB partial unique index."
         }
       }
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "required": ["event_signature"]
+      },
+      "then": {
+        "required": ["execution_timestamp"],
+        "properties": {
+          "execution_timestamp": {
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z$"
+          }
+        }
+      }
+    }
+  ]
 }
