@@ -1,0 +1,45 @@
+# Environment and secrets (NEVER commit)
+.env
+.env.*
+*.pem
+*.key
+*.p12
+secrets/
+credentials.json
+
+# External development notes (must remain outside repository)
+sentinel-development-notes/
+
+# Temporary datasets and local model artifacts
+*.gguf
+*.bin
+*.safetensors
+*.onnx
+*.pt
+*.pth
+models/
+datasets/raw/
+tmp/
+*.tmp
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Node / JS / TS
+node_modules/
+dist/
+build/
+.next/
+coverage/
+
+# Logs and OS artifacts
+*.log
+.DS_Store
+Thumbs.db
