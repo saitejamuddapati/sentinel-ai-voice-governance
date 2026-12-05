@@ -11,6 +11,6 @@
 | Database Schema, Migrations & Core Auth/RBAC | DONE | 23 PostgreSQL tables verified via Alembic `0001_initial_schema` on local Postgres 16 + RBAC/Argon2id/JWT/key-hash |
 | Ingestion, Ed25519 Provenance & PII Redaction | DONE | RFC 8785 JCS v1.0, `SQLSTATE 23505` replay guard, `ID_TOKEN_KEYRING`, AES-256-GCM `raw_content_sha256_enc`, `SKIP LOCKED` worker |
 | Track 1 / Track 2 Policy Engine & EvidenceVerifier | DONE | 11 safe operators, 10 FSI starter policies seeded/active, schema v1.1/1.2 AI gate, Coverage Aggregator, REST API & CLI |
-| React 19 + TypeScript Frontend Console (13 Screens) | IN_PROGRESS | All 13 UI screens wired to live REST endpoints + Vitest tests |
-| 4-Way Synthetic Corpus, Invariants, Security & Benchmarks | PENDING | 18 MVP invariants (`TEST-004`), security/adversarial tests, 7-metric performance benchmark, `<=180s` demo runner |
+| React 19 + TypeScript Frontend Console (13 Screens) | DONE | All 13 UI screens built (`vite build` 2.81s) + 5 Vitest RBAC/XSS/UNCERTAIN tests passed |
+| 4-Way Synthetic Corpus, Invariants, Security & Benchmarks | IN_PROGRESS | 18 MVP invariants (`TEST-004`), security/adversarial tests, 7-metric performance benchmark, `<=180s` demo runner |
 | Final Docs, Audit, Submission & Branch Finalization | PENDING | `README.md`, `SUBMISSION.md` (<=800 words), `AI_ASSISTANCE_AUDIT.md`, final gate run |
