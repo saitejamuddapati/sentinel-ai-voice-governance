@@ -1,0 +1,109 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: sentinel
+      POSTGRES_USER: sentinel_admin
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:-change_me_admin_pw}
+    ports:
+      - "5432:5432"
+    volumes:
+      - sentinel_pgdata:/var/lib/postgresql/data
+      - ./infra/postgres/init-roles.sql:/docker-entrypoint-initdb.d/01-init-roles.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sentinel_admin -d sentinel"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  migrate:
+    build:
+      context: .
+      target: backend
+    environment:
+      MIGRATION_DATABASE_URL: postgresql+psycopg://sentinel_admin:${POSTGRES_ADMIN_PASSWORD:-change_me_admin_pw}@postgres:5432/sentinel
+      DATABASE_URL: postgresql+psycopg://sentinel_app:${POSTGRES_APP_PASSWORD:-change_me_app_pw}@postgres:5432/sentinel
+      APP_ENV: ${APP_ENV:-development}
+      JWT_SIGNING_KEY: ${JWT_SIGNING_KEY:-change-me-jwt-signing-key-at-least-32-bytes-long}
+      API_KEY_PEPPER: ${API_KEY_PEPPER:-change-me-api-key-pepper-at-least-32-bytes-long}
+      HASH_HMAC_ACTIVE_KEY_ID: ${HASH_HMAC_ACTIVE_KEY_ID:-hmac-v1}
+      HASH_HMAC_KEYRING: ${HASH_HMAC_KEYRING:-{"hmac-v1":{"secret":"change-me-hmac-v1-secret-at-least-32-bytes","status":"ACTIVE"}}}
+      ID_TOKEN_ACTIVE_KEY_ID: ${ID_TOKEN_ACTIVE_KEY_ID:-idtok-v1}
+      ID_TOKEN_KEYRING: ${ID_TOKEN_KEYRING:-{"idtok-v1":{"secret":"change-me-idtok-v1-secret-at-least-32-bytes","status":"ACTIVE"}}}
+      RAW_HASH_ENCRYPTION_KEY_ID: ${RAW_HASH_ENCRYPTION_KEY_ID:-rawhash-v1}
+      RAW_HASH_ENCRYPTION_KEYRING: ${RAW_HASH_ENCRYPTION_KEYRING:-{"rawhash-v1":{"key_b64":"MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=","status":"ACTIVE"}}}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-change-me-demo-password-not-for-prod}
+    command: >
+      sh -c "alembic upgrade head && sentinel bootstrap-demo"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build:
+      context: .
+      target: backend
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      DATABASE_URL: postgresql+psycopg://sentinel_app:${POSTGRES_APP_PASSWORD:-change_me_app_pw}@postgres:5432/sentinel
+      MIGRATION_DATABASE_URL: postgresql+psycopg://sentinel_admin:${POSTGRES_ADMIN_PASSWORD:-change_me_admin_pw}@postgres:5432/sentinel
+      JWT_SIGNING_KEY: ${JWT_SIGNING_KEY:-change-me-jwt-signing-key-at-least-32-bytes-long}
+      API_KEY_PEPPER: ${API_KEY_PEPPER:-change-me-api-key-pepper-at-least-32-bytes-long}
+      HASH_HMAC_ACTIVE_KEY_ID: ${HASH_HMAC_ACTIVE_KEY_ID:-hmac-v1}
+      HASH_HMAC_KEYRING: ${HASH_HMAC_KEYRING:-{"hmac-v1":{"secret":"change-me-hmac-v1-secret-at-least-32-bytes","status":"ACTIVE"}}}
+      ID_TOKEN_ACTIVE_KEY_ID: ${ID_TOKEN_ACTIVE_KEY_ID:-idtok-v1}
+      ID_TOKEN_KEYRING: ${ID_TOKEN_KEYRING:-{"idtok-v1":{"secret":"change-me-idtok-v1-secret-at-least-32-bytes","status":"ACTIVE"}}}
+      RAW_HASH_ENCRYPTION_KEY_ID: ${RAW_HASH_ENCRYPTION_KEY_ID:-rawhash-v1}
+      RAW_HASH_ENCRYPTION_KEYRING: ${RAW_HASH_ENCRYPTION_KEYRING:-{"rawhash-v1":{"key_b64":"MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=","status":"ACTIVE"}}}
+      AI_PROVIDER_MODE: ${AI_PROVIDER_MODE:-offline_fallback}
+      AI_PROVIDER_BASE_URL: ${AI_PROVIDER_BASE_URL:-https://api.openai.com/v1}
+      AI_PROVIDER_API_KEY: ${AI_PROVIDER_API_KEY:-}
+      AI_MODEL_NAME: ${AI_MODEL_NAME:-gpt-4o-mini}
+    ports:
+      - "8000:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/readyz')\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  worker:
+    build:
+      context: .
+      target: backend
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      DATABASE_URL: postgresql+psycopg://sentinel_app:${POSTGRES_APP_PASSWORD:-change_me_app_pw}@postgres:5432/sentinel
+      JWT_SIGNING_KEY: ${JWT_SIGNING_KEY:-change-me-jwt-signing-key-at-least-32-bytes-long}
+      API_KEY_PEPPER: ${API_KEY_PEPPER:-change-me-api-key-pepper-at-least-32-bytes-long}
+      HASH_HMAC_ACTIVE_KEY_ID: ${HASH_HMAC_ACTIVE_KEY_ID:-hmac-v1}
+      HASH_HMAC_KEYRING: ${HASH_HMAC_KEYRING:-{"hmac-v1":{"secret":"change-me-hmac-v1-secret-at-least-32-bytes","status":"ACTIVE"}}}
+      ID_TOKEN_ACTIVE_KEY_ID: ${ID_TOKEN_ACTIVE_KEY_ID:-idtok-v1}
+      ID_TOKEN_KEYRING: ${ID_TOKEN_KEYRING:-{"idtok-v1":{"secret":"change-me-idtok-v1-secret-at-least-32-bytes","status":"ACTIVE"}}}
+      RAW_HASH_ENCRYPTION_KEY_ID: ${RAW_HASH_ENCRYPTION_KEY_ID:-rawhash-v1}
+      RAW_HASH_ENCRYPTION_KEYRING: ${RAW_HASH_ENCRYPTION_KEYRING:-{"rawhash-v1":{"key_b64":"MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=","status":"ACTIVE"}}}
+      AI_PROVIDER_MODE: ${AI_PROVIDER_MODE:-offline_fallback}
+      AI_PROVIDER_BASE_URL: ${AI_PROVIDER_BASE_URL:-https://api.openai.com/v1}
+      AI_PROVIDER_API_KEY: ${AI_PROVIDER_API_KEY:-}
+      AI_MODEL_NAME: ${AI_MODEL_NAME:-gpt-4o-mini}
+    command: ["sentinel", "worker"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  frontend:
+    build:
+      context: .
+      target: frontend
+    ports:
+      - "3000:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  sentinel_pgdata:

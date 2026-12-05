@@ -12,6 +12,7 @@ credentials.json
 sentinel-development-notes/
 
 # Temporary datasets and local model artifacts
+.local/
 *.gguf
 *.bin
 *.safetensors

@@ -1,0 +1,16 @@
+# SENTINEL Build & Implementation Status
+
+**Repository:** `sentinel-ai-voice-governance`  
+**Branch:** `feat/mvp-implementation`  
+**Execution Status:** IN PROGRESS
+
+| Milestone | Status | Notes / Verification |
+| :--- | :---: | :--- |
+| Phase 0 – 2 Preflight & Correction E Sync | DONE | Architecture, schemas, OpenAPI (incl. Screen 13 `/api/v1/users`), & ADR-015 synced and committed (`9a144d8`) |
+| Repository Foundation & Locked Dependencies | DONE | `pyproject.toml`, `uv.lock`, `frontend/package.json`, `package-lock.json`, `Dockerfile`, `docker-compose.yml`, Nginx CSP, CI |
+| Database Schema, Migrations & Core Auth/RBAC | DONE | 23 PostgreSQL tables verified via Alembic `0001_initial_schema` on local Postgres 16 + RBAC/Argon2id/JWT/key-hash |
+| Ingestion, Ed25519 Provenance & PII Redaction | IN_PROGRESS | RFC 8785 JCS v1.0, `SQLSTATE 23505` replay guard, `ID_TOKEN_KEYRING`, AES-256-GCM `raw_content_sha256_enc` |
+| Track 1 / Track 2 Policy Engine & EvidenceVerifier | PENDING | 11 safe operators, 10 FSI starter policies, schema v1.1/1.2 AI gate, Coverage Aggregator, Human Review |
+| React 19 + TypeScript Frontend Console (13 Screens) | PENDING | Full SPA wired to live backend REST endpoints + Vitest tests |
+| 4-Way Synthetic Corpus, Invariants, Security & Benchmarks | PENDING | 18 MVP invariants (`TEST-004`), security/adversarial tests, 7-metric performance benchmark, `<=180s` demo runner |
+| Final Docs, Audit, Submission & Branch Finalization | PENDING | `README.md`, `SUBMISSION.md` (<=800 words), `AI_ASSISTANCE_AUDIT.md`, final gate run |

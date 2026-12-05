@@ -1,0 +1,74 @@
+name: SENTINEL CI
+
+on:
+  push:
+    branches: [main, "feat/**"]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend-verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: sentinel
+          POSTGRES_USER: sentinel_admin
+          POSTGRES_PASSWORD: ci_admin_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      APP_ENV: test
+      MIGRATION_DATABASE_URL: postgresql+psycopg://sentinel_admin:ci_admin_password@localhost:5432/sentinel
+      DATABASE_URL: postgresql+psycopg://sentinel_app:ci_app_password@localhost:5432/sentinel
+      JWT_SIGNING_KEY: ci-test-jwt-signing-key-at-least-32-bytes
+      API_KEY_PEPPER: ci-test-api-key-pepper-at-least-32-bytes
+      HASH_HMAC_ACTIVE_KEY_ID: hmac-v1
+      HASH_HMAC_KEYRING: '{"hmac-v1":{"secret":"ci-hmac-secret-at-least-32-bytes-long","status":"ACTIVE"}}'
+      ID_TOKEN_ACTIVE_KEY_ID: idtok-v1
+      ID_TOKEN_KEYRING: '{"idtok-v1":{"secret":"ci-idtok-secret-at-least-32-bytes-long","status":"ACTIVE"}}'
+      RAW_HASH_ENCRYPTION_KEY_ID: rawhash-v1
+      RAW_HASH_ENCRYPTION_KEYRING: '{"rawhash-v1":{"key_b64":"MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=","status":"ACTIVE"}}'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - run: uv sync --frozen
+      - name: Initialize DB roles and run migrations
+        run: |
+          PGPASSWORD=ci_admin_password psql -h localhost -U sentinel_admin -d sentinel -c "DO \$\$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sentinel_app') THEN CREATE ROLE sentinel_app LOGIN PASSWORD 'ci_app_password' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT; END IF; END \$\$;"
+          PGPASSWORD=ci_admin_password psql -h localhost -U sentinel_admin -d sentinel -c "GRANT CONNECT ON DATABASE sentinel TO sentinel_app; GRANT USAGE ON SCHEMA public TO sentinel_app; ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO sentinel_app; ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO sentinel_app;"
+          uv run alembic upgrade head
+      - name: Lint and Typecheck
+        run: |
+          uv run ruff check src tests
+          uv run mypy src
+      - name: Run Backend Test Suites
+        run: uv run pytest tests/
+      - name: Verify SUBMISSION.md Word Cap
+        run: |
+          python -c "import pathlib; words = len(pathlib.Path('SUBMISSION.md').read_text(encoding='utf-8').split()); print(f'SUBMISSION.md words: {words}'); assert words <= 800"
+
+  frontend-verify:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+      - run: npm test
