@@ -29,6 +29,7 @@ tags:
   - name: Incidents & Human Review
   - name: Policies & Versions
   - name: Analytics
+  - name: Users & Roles
   - name: Health & Readiness
 
 paths:
@@ -678,6 +679,84 @@ paths:
         '403':
           $ref: '#/components/responses/ProblemForbidden'
 
+  /api/v1/users:
+    get:
+      operationId: listTenantUsers
+      tags: [Users & Roles]
+      summary: List tenant-scoped human users and RBAC role assignments (OrgAdmin / PlatformAdmin)
+      description: >
+        Deterministic ordering: `created_at DESC, user_id DESC`.
+      parameters:
+        - $ref: '#/components/parameters/CursorQuery'
+        - $ref: '#/components/parameters/LimitQuery'
+      responses:
+        '200':
+          description: Cursor-paginated tenant users
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserListResponse'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
+    post:
+      operationId: createTenantUser
+      tags: [Users & Roles]
+      summary: Create or invite a tenant-scoped human user with initial RBAC roles (OrgAdmin / PlatformAdmin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateUserRequest'
+      responses:
+        '201':
+          description: User created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserSummary'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
+        '409':
+          $ref: '#/components/responses/ProblemConflict'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
+
+  /api/v1/users/{user_id}/roles:
+    patch:
+      operationId: updateTenantUserRoles
+      tags: [Users & Roles]
+      summary: Update RBAC roles or active status for a tenant user (OrgAdmin / PlatformAdmin, self-demotion guarded)
+      parameters:
+        - $ref: '#/components/parameters/UserIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateUserRolesRequest'
+      responses:
+        '200':
+          description: User roles and status updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserSummary'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
+        '404':
+          $ref: '#/components/responses/ProblemNotFound'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
+
   /healthz:
     get:
       operationId: getHealthz
@@ -754,6 +833,13 @@ components:
         format: uuid
     PolicyVersionIdPath:
       name: policy_version_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    UserIdPath:
+      name: user_id
       in: path
       required: true
       schema:
@@ -1833,3 +1919,76 @@ components:
           type: integer
         p95_audit_latency_ms:
           type: [number, 'null']
+
+    RoleName:
+      type: string
+      enum:
+        - PlatformAdmin
+        - OrgAdmin
+        - IntegrationDev
+        - ComplianceAdmin
+        - SafetyReviewer
+        - Auditor
+
+    UserSummary:
+      type: object
+      required: [user_id, tenant_id, email, roles, status, created_at]
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        tenant_id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/RoleName'
+        status:
+          type: string
+          enum: [ACTIVE, DISABLED]
+        created_at:
+          type: string
+          format: date-time
+
+    UserListResponse:
+      allOf:
+        - $ref: '#/components/schemas/CursorPageEnvelope'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/UserSummary'
+
+    CreateUserRequest:
+      type: object
+      required: [email, password, roles]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 8
+        roles:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/RoleName'
+
+    UpdateUserRolesRequest:
+      type: object
+      properties:
+        roles:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/RoleName'
+        status:
+          type: string
+          enum: [ACTIVE, DISABLED]
