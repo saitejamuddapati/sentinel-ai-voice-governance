@@ -1,44 +1,42 @@
-# SENTINEL — Final Challenge Submission Summary
-
-**Project:** SENTINEL (`sentinel-ai-voice-governance`) — Intelligent AI Voice Agent Safety, Compliance and Continuous Auditing Platform  
-**Challenge:** Yubi Engineering Campus Challenge — Problem Statement 4 (AI Voice Agent Safety & Invariant Verification)  
-**Target Implementation Branch:** `feat/mvp-implementation` (Phase 0 Requirements Baseline preserved verbatim under `docs/discovery/`)
+**Submission Header:** Problem 4 – AI Voice Agent Safety & Invariant Verification  
+**Candidate Name:** Muddapati Sai Teja  
+**Institution & Roll Identifier:** VIT-AP | 23BCE9766  
+**GitHub Repository Link:** https://github.com/saitejamuddapati/sentinel-ai-voice-governance  
+**Target Commit Hash:** `2a5a0e6e82f1ce4a80e1b23fa586a6699109fd13`
 
 ---
 
-## 1. Problem & Challenge Alignment
+## 1. Problem Definition
+Autonomous voice agents in financial services risk executing unauthorized tools, contradicting backend APIs verbally, omitting legal disclosures, leaking PII (PAN, Aadhaar, OTP), or falling for prompt injection. Problem 4 requires a rigorous, reproducible validation framework to continuously audit voice agents at **100,000 daily calls** (~1.16 calls/s 24h mean; ~2.78 calls/s 10h daytime mean; ~25 calls/s burst) with strict safety invariants and zero silent compliance assumptions.
 
-Enterprise financial voice AI systems face high-stakes failure modes: unverified tool invocations, contradictions between spoken promises and backend ledger outcomes, missing regulatory disclosures, PII leakage, and prompt-injection hijacking. SENTINEL addresses Problem Statement 4 as an **independent post-call safety and compliance governance control plane** complementary to voice platforms such as YuVoice and call-monitoring workflows such as YuCI—making zero claims of proprietary upstream wire compatibility while exposing vendor-neutral OpenAPI 3.1 contracts and signed action provenance envelopes.
+## 2. Solution Approach with Usecase
+SENTINEL operates as an independent post-call safety and compliance control plane complementary to voice platforms (YuVoice/YuCI) without proprietary coupling:
+1. Voice platform submits call transcript, metadata, and optional `AgentAction` records via `POST /api/v1/calls/ingest` (`Idempotency-Key` protected).
+2. SENTINEL verifies pre-redaction Ed25519 signatures (RFC 8785 JCS v1.0) in memory, strips PII across 7 surfaces fail-closed before persistence, tokenizes sensitive IDs (`>=128-bit`), encrypts raw SHA-256 digests (`AES-256-GCM`), and enqueues an outbox job atomically (`202 Accepted`).
+3. Workers claim jobs via PostgreSQL `SELECT ... FOR UPDATE SKIP LOCKED`, classify coverage, run deterministic + contextual tracks, ground citations through `EvidenceVerifier`, and escalate incidents.
+4. Reviewers triage evidence in the UI and submit audited verdicts (`409` optimistic locking; `non_overridable` CRITICAL protection).
 
-## 2. System Architecture & Data Layer
+*Decision Trade-off:* Post-call async auditing (`ADR-005`) keeps zero latency impact on live telephony while auditing every completed call deterministically.
 
-SENTINEL adopts a **20-module modular monolith** (`FastAPI`, `Pydantic v2`, `SQLAlchemy 2.x`, `psycopg3`, `Alembic`, `uv`) paired with an isolated worker process polling PostgreSQL `outbox_events` via **`SELECT ... FOR UPDATE SKIP LOCKED`**. Eliminating unnecessary message brokers (Kafka/Redis) keeps deployment lightweight behind explicit `JobQueuePort`, `AIProviderPort`, and `PiiDetectorPort` abstractions. The normalized PostgreSQL schema enforces **23 physical tables** with composite tenant foreign keys, non-empty policy executability constraints, partial unique anti-replay indexes, and `REVOKE UPDATE, DELETE ON audit_events` on the runtime `sentinel_app` DB role.
+## 3. User Interface Design
+Built a 13-screen React 19 + TypeScript console (`frontend/`) wired live to FastAPI REST APIs: tenant login, safety overview, voice agents, redacted call explorer + Auditor Integrity Report, 4-axis evaluation matrix, typed findings, incidents, split-pane human review workspace, policy builder, immutable version lifecycle, performance/readiness telemetry, Ed25519/API-key settings, and 6-role RBAC users. React JSX escaping blocks XSS; UI displays `UNCERTAIN`/`UNCALIBRATED` cleanly without misleading `"SAFE"` labels.
 
-## 3. Dual-Track Policy Engine & Invariant Verification
+## 4. System Architecture & Technical Approach
+- **Arrival Math:** $100{,}000 / 86{,}400\text{s} \approx 1.16\text{ calls/s}$ (24h) and $100{,}000 / 36{,}000\text{s} \approx 2.78\text{ calls/s}$ (10h peak). By Little's Law ($L = \lambda \cdot \bar{W}$), fast deterministic checks ($\bar{W} \approx 26\text{ ms}$) require minimal concurrency, while live LLM calls need horizontal async workers.
+- **Stack & Primitives:** Python 3.12 modular monolith (20 modules, FastAPI, Pydantic v2, SQLAlchemy 2.x, psycopg3, `uv.lock`) + PostgreSQL (23 tables, partial unique indexes, composite tenant FKs). Track 1 evaluates **11 safe DSL operators** (`TOOL_ALLOWLIST`, `TOOL_PARAMETER_CONSTRAINT`, `TOOL_RESULT_CONSISTENCY`, `ABSENCE_CHECK`, ReDoS-checked `REGEX_MATCH`, etc.) without `eval()`. Track 2 isolates redacted text inside untrusted delimiters with Draft 2020-12 schema gating (`evaluation-output-schema.json`) and a 5-failure circuit breaker; `offline_fallback` honestly outputs `UNCERTAIN`.
 
-- **Track 1 (Deterministic Engine):** Safely evaluates all **11 declarative operators** (`TOOL_ALLOWLIST`, `TOOL_PARAMETER_CONSTRAINT`, `TOOL_RESULT_CONSISTENCY`, `REQUIRED_DISCLOSURE`, `ABSENCE_CHECK`, `SEQUENCE_CONDITION`, `SPEAKER_ROLE_MATCH`, `PHRASE_MATCH`, `FORBIDDEN_PHRASE`, `REQUIRED_PHRASE`, and ReDoS-guarded `REGEX_MATCH`) with zero `eval()` execution across **10 FSI starter policies** (`policies/starter/`). Critical `non_overridable` deterministic findings cannot be dismissed in human review.
-- **Track 2 (Contextual AI Evaluator):** Wraps redacted-only transcripts inside strict untrusted delimiters with zero tool bindings, validated against Draft 2020-12 JSON Schema `evaluation-output-schema.json`, guarded by a 5-failure circuit breaker. In `offline_fallback` mode, semantic policies honestly emit `UNCERTAIN` with `ModelRun` telemetry rather than fabricating clean compliance.
-- **Backend `EvidenceVerifier` & 4-Axis Verdicts:** Ground-truth verifies `UTTERANCE_SPAN` transcript offsets, canonical `ACTION_RECORD` summaries, and backend-certified `COVERAGE_CHECK` `check_summary` attributions, rejecting AI hallucinations (`EVALUATION_INTEGRITY_ERROR`). Policy coverage records per-policy evidence/provenance satisfaction across orthogonal `processing_status`, `assessment_verdict`, `coverage_status`, and `incident_status` axes (`UNCALIBRATED` ordinal confidence).
+## 5. Invariants, Concurrency & Edge Conditions
+Enforces all 18 invariants (`tests/invariants/`): tenant isolation (`404` BOLA), fail-closed PII abort, grounded `EvidenceReference` citations, version-pinned evaluations, idempotency retries (`HMACKeyring`), `SKIP LOCKED` + `QUARANTINED_DLQ`, `SQLSTATE 23505` savepoint replay conversion (`SIGNATURE_REPLAY_DETECTED`), `REVOKE UPDATE, DELETE ON audit_events` on `sentinel_app`, `409` review locks, and `non_overridable` CRITICAL protection. Verified across 20 adversarial cases (Telugu NFC preserving `ZWJ`/`ZWNJ`, BiDi/zero-width spoofing, ReDoS, depth-16 JSON cap, prompt injection, key rotation/tamper).
 
-## 4. Security, Privacy & Cryptographic Provenance
+## 6. Empirical Benchmarks & Performance Metrics
+Evaluated locally on Windows 11 (Python 3.12.10, 16 CPUs, PostgreSQL 16.15, `offline_fallback`):
+- **1,000-Call Benchmark (`--seed 42 --workers 4`):** Ingestion **`65.77 calls/s`** (`P95 = 32.0 ms`, `15.204 s` wall); 4-worker evaluation **`38.10 calls/s`** (`1,000` drained in `26.25 s`, `0` DLQ errors, `150.46 MB` peak RSS; queued E2E `P50=22.78 s`, `P95=25.52 s`).
+- **Held-Out 120-Call Accuracy (synthetic Track 2 double):** `TP=90, FP=0, TN=30, FN=0`, `Precision=1.0`, `Recall=1.0`, `CFNR=0.0`.
+- **E2E Runner (`scripts/run_eval.ps1`):** Migration + 10-policy bootstrap + sample batch + core tests finished in **`36.05 s`** (ceiling `180 s`). *(Docker CLI absent on Windows host; `Dockerfile`/`docker-compose.yml` target Linux containers.)*
 
-- **Upstream-Reproducible Ed25519 Verification:** Verifies RFC 8785 (JCS) v1.0 signatures (`tenant_slug`, `external_agent_key`, `external_call_id`, `event_nonce`, UTC `Z` `execution_timestamp` within `+300s`/`24h`) **in memory before redaction**, resolving `SQLSTATE 23505` concurrent replay races atomically into `SIGNATURE_REPLAY_DETECTED`.
-- **Fail-Closed 7-Surface PII Protection:** Redacts Verhoeff Aadhaar, Luhn payment cards, PAN, IFSC, UPI, OTP/CVV, phone, email, and credentials; enforces Unicode NFC normalization preserving Indic glyphs; tokenizes sensitive IDs (`>=128-bit` `ID_TOKEN_KEYRING`); and persists literal `FR-006` `raw_content_sha256` encrypted at rest via **AES-256-GCM** (`RAW_HASH_ENCRYPTION_KEYRING`) plus versioned keyed HMACs (`HASH_HMAC_KEYRING`)—never exposing pre-redaction digests on ordinary APIs or logs.
-- **RBAC & Audit Integrity:** 6-role tenant-scoped authentication (Argon2id + HS256 JWT + peppered API keys, `429` login throttling, `403` self-demotion guard, immutable hash-chained `AuditEvent`).
+## 7. Trade-Off Analysis & Scalability Limits
+Using PostgreSQL `SKIP LOCKED` over Kafka/Redis prevents dual-write inconsistency and infra bloat for MVP (`ADR-005`), abstracted via `JobQueuePort`. **10× bottlenecks (`1M calls/day`, ~27.8 calls/s mean, ~250 calls/s burst):** (1) single-process login rate limiter & single DB write primary; (2) unpartitioned `audit_events`/`ingestion_events` growth (`~365M rows/yr`); (3) external LLM HTTP latency (`~1.5s/call`). **Remediation:** swap `JobQueuePort` to Kafka, enable PostgreSQL monthly range partitioning + PgBouncer, move throttling to Redis/Valkey, and autoscale async LLM workers.
 
-## 5. Enterprise Governance Console (`frontend/`)
-
-Built all **13 React 19 + TypeScript screens** (`Vite` + `TanStack Query`) wired to live backend endpoints: tenant login, overview metrics, voice agent registry, redacted conversation explorer with Auditor Integrity Report, evaluation policy-coverage matrix, evidence-highlighted findings, incident queue, split-pane human review workspace with `409` optimistic locking, declarative policy builder, version diff/lifecycle history, readiness monitoring, Ed25519/API-key management, and RBAC user administration.
-
-## 6. Empirical Benchmarks & Observed Test Results
-
-- **One-Command E2E Runner (`scripts/run_eval.ps1`):** Executed Alembic migration, 10-policy bootstrap, sample evaluation (`6 VIOLATION_DETECTED`, `4 UNCERTAIN` offline), and invariant/security tests in **36.05 seconds** (under `180s` limit).
-- **Bounded 1,000-Call PostgreSQL Benchmark:** `65.77` calls/s ingestion (`P95 = 32.0 ms`), `38.10` calls/s 4-worker evaluation (`0` DLQ errors, `150.46 MB` peak RSS).
-- **Held-Out 120-Call Corpus (`CalibratedTestAIProvider` double for Track 2):** `TP = 90`, `FP = 0`, `TN = 30`, `FN = 0` (`Precision = 1.0`, `Recall = 1.0`, `CFNR = 0.0`).
-- **Automated Verification:** `ruff check src tests` (`0` errors), `mypy src` (`0` errors, `68` files), `28/28` pytest suites passing, `vite build` + `5/5` Vitest frontend tests passing. *(Local host lacked Docker daemon, so `Dockerfile`/`docker-compose.yml` target evaluator Docker environments while all live execution tests ran natively on PostgreSQL 16 + Python 3.12.)*
-
-## 7. Key Artifacts & Evaluation Commands
-
-- **Runner:** `powershell -ExecutionPolicy Bypass -File scripts\run_eval.ps1` | `uv run pytest tests/ -v`
-- **Benchmark:** `uv run python -m sentinel.benchmarks.runner --calls 1000 --seed 42 --workers 4`
-- **Docs & Evidence:** `docs/implementation/README.md`, `docs/benchmarks/BENCHMARK_REPORT.md`, `docs/security/SECURITY_VERIFICATION_SUMMARY.md`, `docs/operations/RUNBOOK.md`, `AI_ASSISTANCE_AUDIT.md`, `BUILD_STATUS.md`.
+## 8. AI Assistance Audit Log (Mandatory)
+- **Tools Used:** Antigravity Agentic AI Assistant (Google DeepMind / Gemini) for architecture, code/UI scaffolding, and tests under human validation.
+- **Flaws Caught & Fixed:** Early AI-designed JCS signing payloads embedded server-only UUIDs (`tenant_id`, `voice_agent_id`) irreproducible by external callers—diagnosed in preflight and replaced with `tenant_slug`/`external_agent_key`. Later, `validate_and_materialize_policy` failed (`None is not of type 'object'`) on deterministic-only policies because `semantic_criteria=None` violated Draft 2020-12 schema—fixed by stripping null `semantic_criteria` before validation.
