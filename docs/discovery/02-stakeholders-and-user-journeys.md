@@ -91,10 +91,10 @@ Seven potential roles were proposed for investigation. Each is evaluated for nec
 - **Preconditions:** Authenticated Compliance Administrator with policy-write RBAC role.
 - **Steps:**
   1. Draft new policy or clone existing policy into a `DRAFT` version (`CAP-008`, `CAP-009`).
-  2. Define deterministic rules, semantic evaluation criteria, severity level, applicability scope, and mandatory escalation conditions.
-  3. Run pre-publish dry-run validation against curated sample/golden test cases to verify syntax and check false-positive impact.
-  4. Approve and activate version `vN+1` (previous version `vN` remains immutable for historical audit integrity, `INV-002`).
-  5. Record policy publication in `AuditEvent` (`INV-012`).
+  2. Define deterministic rules, semantic evaluation criteria, `required_evidence_types`, `minimum_provenance_policy`, severity level, applicability scope, and mandatory escalation conditions.
+  3. Execute mandatory pre-activation schema, syntax, and provenance-rule validation (`FR-015`, `FR-016`). *(Optional `COULD HAVE` / post-MVP: run `FR-018` full curated-dataset dry-run preview when enabled.)*
+  4. Approve and activate version `vN+1` (immutable content preserved for `vN`, `INV-002`).
+  5. Record policy lifecycle activation in `AuditEvent` (`INV-012`).
 - **Expected Outcome:** Subsequent evaluations automatically pick up `vN+1` while historical evaluations retain `vN`.
 - **Failure Conditions:** Malformed rule expression or invalid regex/schema fails validation; unauthorized user (e.g., Integration Developer) receives `403`.
 

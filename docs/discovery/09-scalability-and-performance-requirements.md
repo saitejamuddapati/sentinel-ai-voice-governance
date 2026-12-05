@@ -52,11 +52,23 @@ $$\text{10-Hour Business-Day Distribution (`ASM-007`)} = \frac{100{,}000 \text{ 
 
 ---
 
-## 4. Provisional Benchmark Scenarios (Phase 2–3 Verification)
+## 4. Provisional Benchmark Scenarios & Measurement Methodology
+
+### Mandatory Separate Measurements (`TEST-009a`, `TEST-018`)
+Every bounded capacity benchmark must report seven measurements independently:
+1. **Ingestion throughput** (accepted calls/sec).
+2. **Track 1 deterministic throughput** (calls/sec & P50/P95/P99).
+3. **Track 2 contextual evaluator throughput** — explicitly distinguishing **mock/offline evaluator** benchmarks from **real external-provider** benchmarks. *(External LLM capacity must never be claimed from a mock/offline benchmark.)*
+4. **Full end-to-end processing throughput** (ingestion → verdict → persistence).
+5. **Queue completion latency** (`completed_at - accepted_at` P50/P95/P99).
+6. **Provider rate limits and failures** (`429`, `5xx`, timeout counts, `COMPLETED_DEGRADED` rates).
+7. **Token usage and estimated processing cost** (input/output tokens & estimated cost per 1k/100k calls).
+
+All extrapolation from bounded runs to 100,000 calls/day must document explicit extrapolation assumptions (mean payload profile `ASM-008`, consolidated policy pass `ASM-016`, worker count, and whether Track 2 was offline/mocked or live) and prove 100% completion accounting of accepted calls (`INV-001`).
 
 | Scenario | Workload Profile | Verification Goal |
 | :--- | :--- | :--- |
-| **BM-1: Challenge E2E Run** | Sample + unseen/adversarial evaluation suite via single command. | Proves `NFR-001` (≤ 180 s) & 100% invariant pass rate (`TEST-003`, `TEST-004`). |
-| **BM-2: Bounded 100k/Day Equivalent Capacity (`TEST-009a`, `MUST HAVE`)** | Reproducible bounded synthetic batch (e.g., 1,000–5,000 calls) measuring sustained pipeline throughput without requiring a 24-hour run. | Proves `NFR-004` sustained throughput ≥ **2.78 calls/s** (10h rate) & ≥ **1.16 calls/s** (24h mean), store stability, & bounded RAM. |
+| **BM-1: Challenge E2E Run (`TEST-003`)** | Sample dataset + small representative adversarial subset via single command. | Proves `NFR-001` (≤ 180 s) & 100% invariant pass rate (`TEST-004`). Full adversarial/regression suites execute separately. |
+| **BM-2: Bounded 100k/Day Equivalent Capacity (`TEST-009a`, `MUST HAVE`)** | Reproducible bounded synthetic batch (e.g., 1,000–5,000 calls) reporting all 7 metrics above without requiring a 24-hour run. | Proves `NFR-004` sustained throughput ≥ **2.78 calls/s** (10h rate) & ≥ **1.16 calls/s** (24h mean), 100% completion of accepted records, & bounded RAM. |
 | **BM-3: 5×–10× Stress & 25/s Short Burst (`TEST-009b`, `SHOULD HAVE`)** | **6–12 calls/s** sustained stress + **25 calls/s** short burst spike + extended `429`/`503` fault injection. | Verifies `NFR-005` backpressure, normal **P95 ≤ 30 s** recovery, & zero OOM/drops. |
 | **BM-4: Adversarial & Payload Cap Stress** | Up to **500-turn / 1 MB** calls (`ASM-009`) + malformed inputs + Unicode/control-char edge cases. | Verifies `NFR-023` payload caps & `INV-009`/`INV-010` fail-closed resilience. |

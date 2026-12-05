@@ -81,8 +81,8 @@
 - **MoSCoW Priority:** **MUST HAVE** (Core MVP).
 
 ### `CAP-008`: Policy Management
-- **Business Purpose:** Configure, activate, and deactivate safety policies declaratively via config/API without hardcoding rules in source code (`YUBI-006`).
-- **User Benefit:** Enables auditing unseen policy sets and rapid governance updates.
+- **Business Purpose:** Configure, validate syntax/schema/provenance rules, activate, and deactivate safety policies declaratively via config/API without hardcoding rules in source code (`YUBI-006`).
+- **User Benefit:** Enables auditing unseen policy sets and rapid governance updates; mandatory syntax/schema validation runs pre-activation, while full curated-dataset dry-run preview (`FR-018`) remains post-MVP (`COULD HAVE`).
 - **Required Inputs:** Structured policy definition (deterministic checks, semantic criteria, severity, applicability).
 - **Expected Outputs:** Validated stored policies.
 - **Dependencies:** Schema validation, RBAC.

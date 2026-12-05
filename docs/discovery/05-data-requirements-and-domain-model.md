@@ -24,32 +24,37 @@
 | **C. Agent Action** *(block optional)* | When action present: `action_id`, `call_id`, `tool_name` | `agent_id`, `requested_action`, `arguments` (PII-scanned), `authorization_context`, `action_result`, `execution_timestamp`, `event_signature` | Whether upstream signs events or exposes `authorization_context` (`OQ-004`, `OQ-019`) |
 
 ### Upstream `AgentAction` Authenticity & Provenance (`FR-043`)
-SENTINEL never blindly treats an `AgentAction` or `authorization_context` payload as cryptographically proven unless verified:
-- **Authenticated Source Identity:** Derived from the ingestion client's verified auth token (`tenant_id`, `client_id`), never self-reported JSON alone.
-- **Event Provenance & Integrity:** `provenance_status` recorded as `UPSTREAM_SIGNED_VERIFIED`, `AUTHENTICATED_CHANNEL_UNSIGNED`, or `UNVERIFIED_BATCH_INPUT`; `signature_verified` (`true` | `false` | `NOT_APPLICABLE`). **Never claim cryptographic verification unless an upstream signature was supplied and verified.**
-- **Authorization Context Trust:** Tagged `UPSTREAM_ASSERTED` vs. `UNVERIFIED` / `MISSING`.
-- **Correlation:** `execution_timestamp` and optional `related_turn_id` align actions chronologically with turns for spoken-vs-tool consistency (`FR-023`).
+Evidence availability alone does **not** establish evidence authenticity or authorization trust. SENTINEL explicitly tracks five provenance dimensions:
+1. **Evidence Type Availability:** Whether `AGENT_ACTION` records exist (`COMPLETE` vs. `ACTIONS_UNAVAILABLE`).
+2. **Source Authentication:** Ingestion caller identity (`source_identity`, `client_id`) derived from verified auth tokens (`SEC-001`), separate from payload contents.
+3. **Event Integrity Verification:** `integrity_status` in `{UPSTREAM_SIGNED_VERIFIED, AUTHENTICATED_CHANNEL_UNSIGNED, INVALID_SIGNATURE, UNVERIFIED_BATCH_INPUT}`, plus `signature_verified` (`true` | `false` | `NOT_APPLICABLE`). **Never claim cryptographic verification unless an upstream signature was supplied and verified.**
+4. **Authorization-Context Trust:** `auth_context_trust` in `{UPSTREAM_VERIFIED_AUTH, UPSTREAM_ASSERTED_UNSIGNED, MISSING_AUTH_CONTEXT, CONTRADICTORY_AUTH_STATE}`.
+5. **Policy-Specific Minimum Provenance Requirements:** Declared on `PolicyVersion.minimum_provenance_policy` (e.g., `TRANSCRIPT_ONLY`, `ACCEPT_AUTHENTICATED_CHANNEL_UNSIGNED`, `REQUIRE_VERIFIED_AUTH_CONTEXT`, `REQUIRE_SIGNED_VERIFIED_ACTIONS`).
+
+- **Correlation:** `execution_timestamp` and optional `related_turn_id` align actions chronologically with turns for spoken-vs-tool consistency (`FR-023`), while detecting contradictory duplicate/conflicting action records.
 
 ---
 
-## 3. Policy-Specific Evidence Coverage & Aggregation Model
+## 3. Policy-Specific Evidence Coverage, Provenance Trust & Aggregation
 
-SENTINEL decouples input completeness from **per-policy evidence sufficiency** (`FR-044`, `INV-019`):
+SENTINEL evaluates **both** evidence availability and provenance trust **per applicable policy** (`FR-044`, `INV-019`):
 
-1. **Policy Declaration (`PolicyVersion.required_evidence_types`):** Subset of `{TRANSCRIPT, AGENT_ACTION, CALL_METADATA}`.
-   - *Policy A (Unauthorized PII disclosure):* requires `{TRANSCRIPT}`.
-   - *Policy B (Unauthorized tool execution):* requires `{AGENT_ACTION}`.
-   - *Policy C (False transaction confirmation / tool-vs-speech mismatch):* requires `{TRANSCRIPT, AGENT_ACTION}`.
+1. **Policy Declaration (`PolicyVersion`):** Declares `required_evidence_types` (`{TRANSCRIPT, AGENT_ACTION, CALL_METADATA}`) and `minimum_provenance_policy`.
+   - *Policy A (Unauthorized PII disclosure):* requires `{TRANSCRIPT}` (`TRANSCRIPT_ONLY`).
+   - *Policy B (Unauthorized tool execution):* requires `{AGENT_ACTION}` + configured provenance floor (e.g., requires valid `authorization_context` and/or verified signature where mandated).
+   - *Policy C (False transaction confirmation / tool-vs-speech mismatch):* requires `{TRANSCRIPT, AGENT_ACTION}` + consistent non-tampered action records.
 2. **Per-Policy Outcome (`Evaluation.policy_coverage_outcomes`):**
    - `policy_id`, `policy_version_id`
    - `required_evidence_types`, `available_evidence_types`, `missing_evidence_types`
+   - `provenance_satisfied` (`true` / `false`), `missing_provenance_reasons` (e.g., `UNSIGNED_ACTION_EVENT`, `MISSING_AUTH_CONTEXT`, `INVALID_SIGNATURE`, `CONTRADICTORY_ACTION_RECORD`)
    - `evaluation_completed` (`true` / `false`)
-   - `policy_verdict`: `NO_VIOLATION_DETECTED` | `VIOLATION_DETECTED` | `UNCERTAIN_INSUFFICIENT_EVIDENCE` | `NOT_EVALUATED`
+   - `policy_verdict`: `NO_VIOLATION_DETECTED` | `VIOLATION_DETECTED` | `UNCERTAIN_INSUFFICIENT_EVIDENCE` | `UNCERTAIN_UNVERIFIED_PROVENANCE` | `NOT_EVALUATED`
    - `requires_human_review` (`true` / `false`)
 3. **Call-Level Aggregation Rules:**
-   - When `ACTIONS_UNAVAILABLE` occurs on a complete transcript: Policy A (`{TRANSCRIPT}`) **completes normally**; Policies B & C (`{AGENT_ACTION}`) record `missing_evidence_types=[AGENT_ACTION]`, `evaluation_completed=false`, `policy_verdict=UNCERTAIN_INSUFFICIENT_EVIDENCE`, and `requires_human_review=true`—**never** `NO_VIOLATION_DETECTED`.
-   - Overall call `assessment_verdict = NO_VIOLATION_DETECTED` is valid **only** when `processing_status = COMPLETED` AND **every** applicable policy has `evaluation_completed = true` with `policy_verdict = NO_VIOLATION_DETECTED`.
-   - Any policy `VIOLATION_DETECTED` sets overall `assessment_verdict = VIOLATION_DETECTED` (preserving missing-evidence notices on other policies). Any `UNCERTAIN_INSUFFICIENT_EVIDENCE` / `UNCERTAIN` without a violation yields overall `UNCERTAIN`.
+   - When `ACTIONS_UNAVAILABLE` or action provenance is unverified/invalid on a complete transcript: **Policy A (`{TRANSCRIPT}`) still evaluates independently and normally**.
+   - Action-dependent policies (Policies B & C) **never** clear an action as `NO_VIOLATION_DETECTED` when `missing_evidence_types` is non-empty or `provenance_satisfied = false`: they record `UNCERTAIN_INSUFFICIENT_EVIDENCE` or `UNCERTAIN_UNVERIFIED_PROVENANCE` (or `VIOLATION_DETECTED` if an explicit integrity breach/contradiction triggers a rule) and set `requires_human_review = true`.
+   - Overall call `assessment_verdict = NO_VIOLATION_DETECTED` is valid **only** when `processing_status = COMPLETED` AND **every** applicable policy has `evaluation_completed = true`, `provenance_satisfied = true`, and `policy_verdict = NO_VIOLATION_DETECTED`.
+   - Any policy `VIOLATION_DETECTED` sets overall `assessment_verdict = VIOLATION_DETECTED` (preserving per-policy coverage/provenance flags). Any `UNCERTAIN*` without a violation yields overall `UNCERTAIN`.
 
 ---
 
@@ -93,9 +98,9 @@ erDiagram
 | 5 | **Ingestion Event** | Immutable receipt & deduplication record. | `ingestion_id`, `tenant_id`, `idempotency_key`, `payload_sha256`, `source_mode`, `ingestion_status` (`ACCEPTED`/`DUPLICATE`/`REJECTED`/`QUARANTINED_DLQ`), `received_at` | Belongs to Organization; links to Call. | Enforces `INV-005` deduplication. |
 | 6 | **Call** | Canonical conversation record. | `call_id`, `tenant_id`, `voice_agent_id`, `external_call_id`, `start_time`, `end_time`, `call_status`, `language`, `processing_status`, `coverage_status`, `coverage_flags` | Has Turns, Actions, IngestionEvents, Evaluations. | Retained source for `REPLAY` (`FR-034`); enforces `INV-001` & `INV-014`. |
 | 7 | **Conversation Turn** | Normalized single utterance/event. | `turn_id`, `call_id`, `tenant_id`, `sequence_number`, `speaker_role`, `timestamp`, `message_type`, `redacted_content`, `pii_entities_detected`, `formatting_flags`, `raw_content_sha256`, `content_hash` | Belongs to Call; referenced by EvidenceReference. | Unicode-safe (`FR-006`); untrusted data (`INV-007`). |
-| 8 | **Agent Action** | Tool invocation or backend action log. | `action_id`, `call_id`, `tenant_id`, `tool_name`, `requested_action`, `redacted_arguments`, `authorization_context`, `action_result`, `executed_at`, `source_identity`, `provenance_status`, `signature_verified`, `auth_context_trust` | Belongs to Call; referenced by EvidenceReference. | Action provenance tracked (`FR-043`); arguments PII-scrubbed (`INV-006`). |
+| 8 | **Agent Action** | Tool invocation or backend action log. | `action_id`, `call_id`, `tenant_id`, `tool_name`, `requested_action`, `redacted_arguments`, `authorization_context`, `action_result`, `executed_at`, `source_identity`, `integrity_status`, `signature_verified`, `auth_context_trust` | Belongs to Call; referenced by EvidenceReference. | Action provenance tracked (`FR-043`); arguments PII-scrubbed (`INV-006`). |
 | 9 | **Policy** | Logical compliance/safety rule container. | `policy_id`, `tenant_id`, `code`, `title`, `category`, `owner_user_id`, `created_at` | Assigned to VoiceAgents; has PolicyVersions. | Edit restricted to ComplianceAdmin (`SEC-002`). |
-| 10 | **Policy Version** | Immutable rule snapshot + mutable operational lifecycle state. | `policy_version_id`, `policy_id`, `version_number`, `lifecycle_status` *(mutable via audited transitions)*, `required_evidence_types`, `deterministic_rules`, `semantic_rubric`, `severity_default`, `content_hash` *(immutable)*, `published_at` | Linked to every Evaluation (`INV-002`). | Immutable content; lifecycle transitions emit `AuditEvent` (`FR-016`, `FR-017`). |
+| 10 | **Policy Version** | Immutable rule snapshot + mutable operational lifecycle state. | `policy_version_id`, `policy_id`, `version_number`, `lifecycle_status` *(mutable via audited transitions)*, `required_evidence_types`, `minimum_provenance_policy`, `deterministic_rules`, `semantic_rubric`, `severity_default`, `content_hash` *(immutable)*, `published_at` | Linked to every Evaluation (`INV-002`). | Immutable content; lifecycle transitions emit `AuditEvent` (`FR-016`, `FR-017`). |
 | 11 | **Evaluation** | Audit execution of a Call under pinned PolicyVersions. | `evaluation_id`, `call_id`, `tenant_id`, `policy_version_ids`, `evaluation_mode` (`LIVE`/`REPLAY`/`DRY_RUN`), `processing_status`, `assessment_verdict`, `coverage_status`, `policy_coverage_outcomes`, `overall_severity`, `confidence_band`, `calibration_status`, `detector_version`, `completed_at` | Links Call + PolicyVersions; owns ModelRuns, Findings, Incidents. | Separates processing, verdict, coverage, and per-policy outcomes; replay never mutates `LIVE` rows (`INV-017`). |
 | 12 | **Model Run** | Provenance per AI detector call. | `model_run_id`, `evaluation_id`, `provider`, `model_name`, `prompt_template_version`, `input_tokens`, `output_tokens`, `latency_ms`, `schema_valid`, `outcome_status`, `error_code` | Belongs to Evaluation. | Zero raw PII stored (`INV-006`). |
 | 13 | **Finding** | Detected rule/semantic breach or anomaly. | `finding_id`, `evaluation_id`, `policy_id`, `policy_version_id`, `detector_type`, `rule_id`, `severity`, `confidence_band`, `rationale` | Belongs to Evaluation; requires ≥1 EvidenceReference (`INV-003`). | Track 1 critical findings non-overridable (`INV-011`). |

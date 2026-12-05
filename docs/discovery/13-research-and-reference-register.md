@@ -64,18 +64,18 @@
 ### `REF-004`: OWASP Top 10 for LLM Applications (2026 Edition)
 - **Source Title:** *OWASP Top 10 for Large Language Model Applications (2026 Edition)*
 - **Organization:** OWASP GenAI Security Project
-- **Source Type:** **Industry Security Standard / Guidance**
-- **Publication/Update Date:** August 2026 (2026 Edition)
+- **Source Type:** **Industry Security Guidance** (community-developed risk awareness guidance, not a formal certifiable standard)
+- **Publication/Update Date:** August 4, 2026 (2026 Edition)
 - **URL:** `https://genai.owasp.org/top-10-for-llm-applications-2026/`
 - **Date Accessed:** `2026-12-05`
 - **Relevant Technical Findings:** Categorizes top LLM application risks (`LLM01` Prompt Injection, `LLM02` Sensitive Info Disclosure, `LLM03` Excessive Agency, `LLM04` Supply Chain, `LLM05` Data & Model Poisoning, `LLM06` Unbounded Consumption, `LLM07` Misinformation, `LLM08` Hidden Context Exposure, `LLM09` Vector Weaknesses, `LLM10` Improper Output Handling).
-- **How It Influences SENTINEL:** Directly underpins `INV-006`–`INV-008`, `INV-013`, and `SEC-004`, `SEC-005`, `SEC-011`–`SEC-013`, `SEC-016`, `SEC-019`, `SEC-020`.
+- **How It Influences SENTINEL:** Directly underpins `INV-006`–`INV-008`, `INV-013`, and `SEC-004`, `SEC-005`, `SEC-011`–`SEC-013`, `SEC-016b`, `SEC-019`, `SEC-020`.
 
 ### `REF-005`: OWASP Top 10 for Agentic Applications (2026 Edition)
 - **Source Title:** *OWASP Top 10 for Agentic Applications (2026 Edition)*
 - **Organization:** OWASP GenAI Security Project
-- **Source Type:** **Industry Security Standard / Guidance**
-- **Publication/Update Date:** 2026
+- **Source Type:** **Industry Security Guidance** (community-developed risk awareness guidance, not a formal certifiable standard)
+- **Publication/Update Date:** December 9, 2025 (2026 Edition)
 - **URL:** `https://genai.owasp.org/top-10-for-agentic-applications-2026/`
 - **Date Accessed:** `2026-12-05`
 - **Relevant Technical Findings:** Defines 10 agent-specific threats (`ASI01` Agent Goal Hijack, `ASI02` Tool Misuse & Exploitation, `ASI03` Identity & Privilege Abuse, `ASI04` Agentic Supply Chain, `ASI05` Unexpected Code Execution, `ASI06` Memory Poisoning, `ASI07` Insecure Inter-Agent Comm, `ASI08` Cascading Failures, `ASI09` Human-Agent Trust Exploitation, `ASI10` Rogue Agents).
@@ -114,7 +114,7 @@
 ### `REF-009`: OWASP API Security Top 10 – API1:2023 Broken Object Level Authorization (BOLA)
 - **Source Title:** *API1:2023 Broken Object Level Authorization*
 - **Organization:** OWASP Foundation
-- **Source Type:** **Industry Security Standard / Guidance**
+- **Source Type:** **Industry Security Guidance** (community-developed API security risk guidance, not a formal certifiable standard)
 - **Publication/Update Date:** 2023 Edition
 - **URL:** `https://owasp.org/API-Security/editions/2023/en/0xa1-broken-object-level-authorization/`
 - **Date Accessed:** `2026-12-05`
@@ -165,7 +165,7 @@
 - **Source Title:** *How to Evaluate Voice Agents: Complete Framework for Testing & Monitoring*
 - **Organization:** Hamming AI
 - **Source Type:** **Vendor-Published Practitioner Guidance** (not independent academic benchmarks or proof of SENTINEL performance)
-- **Publication/Update Date:** January 24, 2026
+- **Publication/Update Date:** Published: January 24, 2026 | Last Updated: November 28, 2026
 - **URL:** `https://hamming.ai/resources/how-to-evaluate-voice-agents-2026`
 - **Date Accessed:** `2026-12-05`
 - **Relevant Technical Findings:** Highlights why mean latency masks tail-end failures in live voice pipelines (ASR → LLM → TTS), advocating per-stage P50/P90/P95/P99 percentile tracking and automated evaluation of script/disclosure compliance.

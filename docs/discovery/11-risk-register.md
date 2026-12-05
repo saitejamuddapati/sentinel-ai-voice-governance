@@ -1,6 +1,6 @@
 # 11 – Project, Architectural and Safety Risk Register
 
-**Document Purpose:** Identify and assess technical, safety, security, operational, and challenge-delivery risks (`RISK-001`..`RISK-018`), with likelihood, impact, mitigating requirements, and owners.
+**Document Purpose:** Identify and assess technical, safety, security, operational, and challenge-delivery risks (`RISK-001`..`RISK-019`), with likelihood, impact, mitigating requirements, and owners.
 
 ---
 
@@ -26,4 +26,4 @@
 | **RISK-016** | Exceeding 3-Minute One-Command Eval Limit | Delivery (`YUBI-008`) | **Medium** | **High** | Heavy container builds, large model downloads, or serial LLM calls exceed the 180-second ceiling. | `NFR-001`, `FR-002`, `FR-040`, `TEST-003` (lightweight pinned deps, fast offline/local eval profile, parallel batching). |
 | **RISK-017** | Ambiguity in Real-Time vs. Post-Call Scope | Requirements (`OQ-002`/`003`) | **Medium** | **Medium** | Stakeholders later request mid-call streaming when architecture was locked strictly to batch files. | `NFR-021`, `ASM-002` (post-call MVP built on event-compatible canonical turn schema). |
 | **RISK-018** | Incomplete / Truncated Transcripts Marked Clean | Safety | **Medium** | **High** | Dropped calls or missing turns contain violations in unrecorded segments; certifying `NO_VIOLATION_DETECTED` misleads compliance. | `INV-014`, `INV-015`, `FR-009` (`TRANSCRIPT_INCOMPLETE` blocks `NO_VIOLATION_DETECTED` and routes to review). |
-| **RISK-019** | Unverified or Spoofed Upstream `AgentAction` Provenance | Security / Integrity | **Medium** | **High** | Unsigned or forged `authorization_context` / `AgentAction` payloads from unauthenticated sources could misrepresent unauthorized tool actions as authorized. | `FR-043`, `OQ-019`, `SEC-001` (authenticated ingestion identity, explicit `provenance_status` & `signature_verified` tracking without false cryptographic claims). |
+| **RISK-019** | Unverified or Tampered `AgentAction` Records from Authenticated / Untrusted Upstreams | Security / Integrity | **Medium** | **High** | Even when an ingestion API client is authenticated, its supplied `AgentAction` or `authorization_context` payload contents may be unsigned, unverified, or tampered in transit/upstream—creating false clearance if transport identity is mistaken for cryptographic event authenticity. | `FR-043`, `FR-044`, `INV-019`, `OQ-019`, `SEC-001` (strictly distinguish authenticated API client identity from cryptographic event integrity; enforce policy-specific `minimum_provenance_policy` and never clear actions without required provenance). |

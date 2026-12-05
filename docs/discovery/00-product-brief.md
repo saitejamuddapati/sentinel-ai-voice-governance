@@ -3,8 +3,8 @@
 - **Project:** SENTINEL (`sentinel-ai-voice-governance`)
 - **Full Name:** Intelligent AI Voice Agent Safety, Compliance and Continuous Auditing Platform
 - **Challenge:** Yubi Engineering Campus Challenge — Problem Statement 4 (AI Voice Agent Safety & Invariant Verification)
-- **Phase:** Phase 0.2 – Final Requirements Consistency Baseline
-- **Status:** Finalized Phase 0 Baseline (Pre-Architecture / Pre-Implementation)
+- **Phase:** Phase 0.3 – Final Requirements Validation and Closure
+- **Status:** Final Validated Phase 0 Baseline (Pre-Architecture / Pre-Implementation)
 
 ---
 
@@ -52,7 +52,7 @@ Every requirement, constraint, and assumption is explicitly tagged with its orig
 2. **`Derived-Guidance`**: Derived from authoritative security, privacy, observability, or AI governance frameworks (`REF-002`–`REF-017` in [13-research-and-reference-register.md](./13-research-and-reference-register.md)).
 3. **`Proposed-Enhancement`**: Product capabilities or architectural mechanisms proposed by the SENTINEL team.
 4. **`Assumption`**: Provisional working engineering baselines requiring validation (`ASM-001`–`ASM-020`).
-5. **`Open-Question`**: Unresolved items requiring Yubi clarification (`OQ-001`–`OQ-018`).
+5. **`Open-Question`**: Unresolved items requiring Yubi clarification (`OQ-001`–`OQ-019`).
 
 ---
 
