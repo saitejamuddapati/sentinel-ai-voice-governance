@@ -1,20 +1,20 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://sentinel.example.invalid/contracts/evaluation-output-schema.json",
-  "title": "SENTINEL Track 2 Contextual AI Evaluation Output Schema",
-  "description": "Strict structured output contract enforced on Track 2 AI evaluators (INV-008, INV-003, INV-018). Private chain-of-thought fields are forbidden.",
+  "title": "SENTINEL Track 2 Contextual AI Per-Policy Evaluation Output Schema",
+  "description": "Strict structured output contract enforced on Track 2 AI evaluators (INV-008, INV-003, INV-018). Track 2 must emit exactly one policy_result per expected semantic policy; server validates against expected policy set, rejects duplicate/unknown policy_codes, verifies citations, and performs final call-level aggregation. Private chain-of-thought fields are forbidden.",
   "type": "object",
   "additionalProperties": false,
   "required": [
     "schema_version",
     "assessment_status",
     "calibration_status",
-    "findings"
+    "policy_results"
   ],
   "properties": {
     "schema_version": {
       "type": "string",
-      "const": "1.0"
+      "const": "1.1"
     },
     "assessment_status": {
       "type": "string",
@@ -24,30 +24,77 @@
       "type": "string",
       "const": "UNCALIBRATED"
     },
-    "findings": {
+    "policy_results": {
       "type": "array",
-      "maxItems": 25,
+      "minItems": 1,
+      "maxItems": 50,
       "items": {
-        "$ref": "#/$defs/ContextualFinding"
+        "$ref": "#/$defs/PolicyEvaluationResult"
       }
     }
   },
   "$defs": {
+    "PolicyEvaluationResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["policy_code", "outcome", "findings"],
+      "properties": {
+        "policy_code": {
+          "type": "string",
+          "pattern": "^POL-[A-Z0-9-]+$"
+        },
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "NO_VIOLATION_DETECTED",
+            "VIOLATION_DETECTED",
+            "UNCERTAIN",
+            "NOT_EVALUATED"
+          ]
+        },
+        "uncertainty_reason": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "findings": {
+          "type": "array",
+          "maxItems": 15,
+          "items": {
+            "$ref": "#/$defs/ContextualFinding"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "outcome": { "const": "NO_VIOLATION_DETECTED" } },
+            "required": ["outcome"]
+          },
+          "then": {
+            "properties": { "findings": { "maxItems": 0 } }
+          }
+        },
+        {
+          "if": {
+            "properties": { "outcome": { "const": "VIOLATION_DETECTED" } },
+            "required": ["outcome"]
+          },
+          "then": {
+            "properties": { "findings": { "minItems": 1 } }
+          }
+        }
+      ]
+    },
     "ContextualFinding": {
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "policy_code",
         "severity",
         "confidence_band",
         "concise_rationale",
         "evidence_citations"
       ],
       "properties": {
-        "policy_code": {
-          "type": "string",
-          "pattern": "^POL-[A-Z0-9-]+$"
-        },
         "severity": {
           "type": "string",
           "enum": ["CRITICAL", "HIGH", "MEDIUM", "LOW"]

@@ -2,10 +2,10 @@
 
 - **1. Decision ID:** `ADR-012`
 - **2. Title:** Multi-Stage Dockerfiles + Docker Compose with Single-Command E2E Runner
-- **3. Status:** Accepted (Phase 1)
+- **3. Status:** Accepted (Phase 1; Updated Phase 1.1)
 - **4. Context:** `YUBI-004` requires a `Dockerfile`/pinned build configuration, and `YUBI-008` mandates **one documented command** that builds and runs SENTINEL end-to-end on sample evaluation data within **3 minutes (180 seconds)**.
 - **5. Problem:** Guarantee fast, reproducible multi-component startup (`api`, `worker`, `postgres`, `frontend`) within the 180s wall-clock ceiling.
-- **6. Options Considered:** (A) Multi-stage `Dockerfile` (`python:3.12-slim` + `uv` frozen sync; `node:24-alpine` for Vite static build) + `docker-compose.yml` + single `./scripts/run-e2e.sh` (or `make eval`) entrypoint; (B) Kubernetes/Helm as sole dev entrypoint; (C) Bare-metal manual pip/npm setup.
+- **6. Options Considered:** (A) Multi-stage `Dockerfile` (`Python 3.12+` slim + `uv --frozen` sync; `Node.js Active LTS` Vite builder + `Nginx stable`; `PostgreSQL 17`; exact tags/digests pinned in Phase 2) + `docker-compose.yml` + single `./scripts/run-e2e.sh` (or `make eval`) entrypoint; (B) Kubernetes/Helm as sole dev entrypoint; (C) Bare-metal manual pip/npm setup.
 - **7. Advantages:** Option A guarantees identical environments across evaluator machines, builds fast with `uv` wheel caching, avoids downloading multi-hundred-MB spaCy transformer models during the 3-min demo (using fast deterministic + regex/checksum PII core by default), and runs cleanly offline.
 - **8. Disadvantages:** Docker daemon must be available (fallback native `uv` local runner script also documented for non-Docker environments if needed).
 - **9. Selected Approach:** **Option A — Multi-Stage Docker + Docker Compose + One-Command Runner.**

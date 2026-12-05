@@ -1,16 +1,20 @@
 openapi: 3.1.0
 info:
   title: SENTINEL Vendor-Neutral AI Voice Safety & Governance API
-  version: 1.0.0-draft
+  version: 1.1.0-draft
   description: >
     Proposed vendor-neutral REST API specification for SENTINEL
-    (sentinel-ai-voice-governance). These are SENTINEL's proposed Phase 1
-    interface contracts and do NOT claim compatibility with proprietary Yubi
-    internal APIs. All error responses follow RFC 9457 Problem Details
-    (application/problem+json).
+    (sentinel-ai-voice-governance). These are SENTINEL's Phase 1.1 interface
+    contracts and do NOT claim compatibility with proprietary Yubi internal
+    APIs. All business endpoints live under `/api/v1/*`; infrastructure probes
+    (`/healthz`, `/readyz`) are hosted at root outside `/api/v1`. All list
+    endpoints use opaque cursor-based pagination (`cursor`, `limit`) returning
+    `{items, next_cursor, has_more}` with deterministic tie-breaking sort keys.
+    All error responses follow RFC 9457 Problem Details
+    (`application/problem+json`).
 servers:
-  - url: https://sentinel.example.invalid/api/v1
-    description: Proposed v1 API base URL (conceptual Phase 1 contract)
+  - url: https://sentinel.example.invalid
+    description: Root host base URL (business endpoints prefixed with /api/v1; health probes at root)
 security:
   - BearerAuth: []
 tags:
@@ -24,10 +28,14 @@ tags:
   - name: Health & Readiness
 
 paths:
-  /auth/login:
+  /api/v1/auth/login:
     post:
+      operationId: loginUser
       tags: [Auth & Integrations]
-      summary: Authenticate human user and issue scoped JWT
+      summary: Authenticate tenant-scoped human user and issue JWT
+      description: >
+        Requires `tenant_slug`, `email`, and `password` so logins unambiguously
+        bind the caller to a single tenant (`ADR-007`).
       security: []
       requestBody:
         required: true
@@ -37,32 +45,43 @@ paths:
               $ref: '#/components/schemas/LoginRequest'
       responses:
         '200':
-          description: Issued JWT access token
+          description: Issued tenant-scoped JWT access token
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/TokenResponse'
         '401':
           $ref: '#/components/responses/ProblemUnauthorized'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
         '429':
           $ref: '#/components/responses/ProblemRateLimited'
 
-  /integrations/agents:
+  /api/v1/integrations/agents:
     get:
+      operationId: listVoiceAgents
       tags: [Auth & Integrations]
-      summary: List tenant-scoped voice agents
+      summary: List tenant-scoped voice agents (cursor-paginated)
+      description: >
+        Deterministic ordering: `created_at DESC, voice_agent_id DESC`.
+      parameters:
+        - $ref: '#/components/parameters/CursorQuery'
+        - $ref: '#/components/parameters/LimitQuery'
       responses:
         '200':
-          description: Tenant voice agents
+          description: Cursor-paginated tenant voice agents
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/VoiceAgent'
+                $ref: '#/components/schemas/VoiceAgentListResponse'
         '401':
           $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
     post:
+      operationId: createVoiceAgent
       tags: [Auth & Integrations]
       summary: Register a voice agent and assign policies directly (OrgAdmin)
       requestBody:
@@ -78,13 +97,18 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/VoiceAgent'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
         '403':
           $ref: '#/components/responses/ProblemForbidden'
+        '409':
+          $ref: '#/components/responses/ProblemConflict'
         '422':
           $ref: '#/components/responses/ProblemValidation'
 
-  /integrations/credentials:
+  /api/v1/integrations/credentials:
     post:
+      operationId: createIntegrationCredential
       tags: [Auth & Integrations]
       summary: Issue hashed scoped API key for ingestion integration (OrgAdmin)
       requestBody:
@@ -100,17 +124,29 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CredentialCreatedResponse'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
         '403':
           $ref: '#/components/responses/ProblemForbidden'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
 
-  /calls/ingest:
+  /api/v1/calls/ingest:
     post:
+      operationId: ingestCall
       tags: [Conversation Ingestion]
-      summary: Ingest single completed call with optional AgentActions (Idempotent)
+      summary: Ingest single completed call with optional AgentActions (Idempotent, Approach A Redaction)
       description: >
-        Requires ApiKeyAuth (calls:ingest) or BearerAuth. Enforces 500-turn / 1 MB
-        provisional limit, tenant isolation, and (tenant_id, idempotency_key)
-        deduplication. Emits CALL_INGESTED audit event.
+        Requires ApiKeyAuth (`calls:ingest`) or BearerAuth. Enforces 500-turn / 1 MB
+        provisional limit, tenant isolation, synchronous Approach A in-memory PII
+        and secret redaction prior to canonical DB persistence, and deterministic
+        `(tenant_id, idempotency_key)` deduplication.
+        Idempotency-Key canonical rules: the idempotency key MAY be supplied via
+        the `Idempotency-Key` HTTP header, `body.idempotency_key`, or both. If
+        neither is provided, the request fails with `422`. If BOTH are supplied
+        and their trimmed values differ, the API rejects the request with `422`
+        (ambiguous idempotency key). Reusing an identical key with a different
+        `raw_content_sha256` fails with `409 Conflict`.
       security:
         - ApiKeyAuth: []
         - BearerAuth: []
@@ -118,8 +154,12 @@ paths:
         - name: Idempotency-Key
           in: header
           required: false
+          description: >
+            Optional HTTP idempotency key header. Must match `body.idempotency_key`
+            if both are present; conflict returns `422`.
           schema:
             type: string
+            minLength: 1
             maxLength: 128
       requestBody:
         required: true
@@ -129,7 +169,7 @@ paths:
               $ref: '#/components/schemas/IngestCallRequest'
       responses:
         '202':
-          description: Accepted and queued via transactional outbox
+          description: Accepted, redacted (Approach A), persisted, and queued via transactional outbox
           content:
             application/json:
               schema:
@@ -153,10 +193,16 @@ paths:
         '429':
           $ref: '#/components/responses/ProblemRateLimited'
 
-  /calls/ingest/batch:
+  /api/v1/calls/ingest/batch:
     post:
+      operationId: ingestCallBatch
       tags: [Conversation Ingestion]
       summary: Ingest batch of calls for reproducible evaluation (IntegrationDev / Admin)
+      description: >
+        Batch-ingested `agent_actions` submitted via a batch dataset route default
+        server-side to `source_auth_mode = UNAUTHENTICATED_OR_BATCH` and
+        `integrity_status = UNVERIFIED_BATCH_INPUT` unless valid cryptographic
+        signatures verify against trusted tenant keys.
       security:
         - ApiKeyAuth: []
         - BearerAuth: []
@@ -173,6 +219,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/BatchIngestionResponse'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
         '413':
           $ref: '#/components/responses/ProblemPayloadTooLarge'
         '422':
@@ -180,10 +230,13 @@ paths:
         '429':
           $ref: '#/components/responses/ProblemRateLimited'
 
-  /calls:
+  /api/v1/calls:
     get:
+      operationId: listCalls
       tags: [Calls & Evaluations]
-      summary: List tenant-scoped calls with status/verdict/coverage filters
+      summary: List tenant-scoped redacted calls with status/coverage filters (cursor-paginated)
+      description: >
+        Deterministic ordering: `accepted_at DESC, call_id DESC`.
       parameters:
         - name: processing_status
           in: query
@@ -193,25 +246,30 @@ paths:
           in: query
           schema:
             $ref: '#/components/schemas/CoverageStatus'
-        - name: limit
+        - name: voice_agent_id
           in: query
           schema:
-            type: integer
-            minimum: 1
-            maximum: 100
-            default: 25
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/CursorQuery'
+        - $ref: '#/components/parameters/LimitQuery'
       responses:
         '200':
-          description: Paginated tenant calls
+          description: Cursor-paginated tenant calls
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/CallSummary'
+                $ref: '#/components/schemas/CallListResponse'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
 
-  /calls/{call_id}:
+  /api/v1/calls/{call_id}:
     get:
+      operationId: getCallDetail
       tags: [Calls & Evaluations]
       summary: Retrieve redacted canonical call, turns, and actions (BOLA-protected)
       parameters:
@@ -223,13 +281,18 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CallDetail'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
         '404':
           $ref: '#/components/responses/ProblemNotFound'
 
-  /evaluations/{evaluation_id}:
+  /api/v1/evaluations/{evaluation_id}:
     get:
+      operationId: getEvaluationDetail
       tags: [Calls & Evaluations]
-      summary: Retrieve evaluation status, orthogonal verdict, policy coverage & model runs
+      summary: Retrieve evaluation status, orthogonal verdict, per-policy coverage & model runs
       parameters:
         - $ref: '#/components/parameters/EvaluationIdPath'
       responses:
@@ -239,31 +302,47 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/EvaluationDetail'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
         '404':
           $ref: '#/components/responses/ProblemNotFound'
 
-  /evaluations/{evaluation_id}/findings:
+  /api/v1/evaluations/{evaluation_id}/findings:
     get:
+      operationId: listEvaluationFindings
       tags: [Findings]
-      summary: Retrieve findings and verified EvidenceReferences for an evaluation
+      summary: Retrieve verified findings and EvidenceReferences for an evaluation (cursor-paginated)
+      description: >
+        Deterministic ordering: `severity DESC, created_at ASC, finding_id ASC`.
       parameters:
         - $ref: '#/components/parameters/EvaluationIdPath'
+        - $ref: '#/components/parameters/CursorQuery'
+        - $ref: '#/components/parameters/LimitQuery'
       responses:
         '200':
-          description: List of verified findings
+          description: Cursor-paginated verified findings
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/FindingDetail'
+                $ref: '#/components/schemas/FindingListResponse'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
         '404':
           $ref: '#/components/responses/ProblemNotFound'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
 
-  /incidents:
+  /api/v1/incidents:
     get:
+      operationId: listIncidents
       tags: [Incidents & Human Review]
-      summary: List prioritized tenant-scoped incidents
+      summary: List prioritized tenant-scoped incidents (cursor-paginated)
+      description: >
+        Deterministic ordering: `severity DESC, created_at DESC, incident_id DESC`.
       parameters:
         - name: incident_status
           in: query
@@ -273,18 +352,25 @@ paths:
           in: query
           schema:
             $ref: '#/components/schemas/Severity'
+        - $ref: '#/components/parameters/CursorQuery'
+        - $ref: '#/components/parameters/LimitQuery'
       responses:
         '200':
-          description: Prioritized tenant incidents
+          description: Cursor-paginated prioritized tenant incidents
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/IncidentSummary'
+                $ref: '#/components/schemas/IncidentListResponse'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
 
-  /incidents/{incident_id}:
+  /api/v1/incidents/{incident_id}:
     get:
+      operationId: getIncidentDetail
       tags: [Incidents & Human Review]
       summary: Retrieve incident detail with evidence, coverage warnings & review history
       parameters:
@@ -296,11 +382,16 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/IncidentDetail'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
         '404':
           $ref: '#/components/responses/ProblemNotFound'
 
-  /incidents/{incident_id}/reviews:
+  /api/v1/incidents/{incident_id}/reviews:
     post:
+      operationId: submitIncidentReview
       tags: [Incidents & Human Review]
       summary: Submit HumanReview verdict on an incident (SafetyReviewer)
       parameters:
@@ -318,6 +409,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HumanReviewResponse'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
         '403':
           $ref: '#/components/responses/ProblemForbidden'
         '404':
@@ -327,20 +420,35 @@ paths:
         '422':
           $ref: '#/components/responses/ProblemValidation'
 
-  /policies:
+  /api/v1/policies:
     get:
+      operationId: listPolicies
       tags: [Policies & Versions]
-      summary: List tenant policies
+      summary: List tenant policies (cursor-paginated)
+      description: >
+        Deterministic ordering: `policy_code ASC, policy_id ASC`.
+      parameters:
+        - name: category
+          in: query
+          schema:
+            $ref: '#/components/schemas/PolicyCategory'
+        - $ref: '#/components/parameters/CursorQuery'
+        - $ref: '#/components/parameters/LimitQuery'
       responses:
         '200':
-          description: Tenant policies
+          description: Cursor-paginated tenant policies
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/PolicySummary'
+                $ref: '#/components/schemas/PolicyListResponse'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
     post:
+      operationId: createPolicy
       tags: [Policies & Versions]
       summary: Create new declarative policy and initial DRAFT version (ComplianceAdmin)
       requestBody:
@@ -356,29 +464,59 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PolicySummary'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
         '403':
           $ref: '#/components/responses/ProblemForbidden'
+        '409':
+          $ref: '#/components/responses/ProblemConflict'
         '422':
           $ref: '#/components/responses/ProblemValidation'
 
-  /policies/{policy_id}/versions:
+  /api/v1/policies/{policy_id}/versions:
+    get:
+      operationId: listPolicyVersions
+      tags: [Policies & Versions]
+      summary: List immutable PolicyVersions for a policy (cursor-paginated)
+      description: >
+        Deterministic ordering: `version_number DESC, policy_version_id DESC`.
+      parameters:
+        - $ref: '#/components/parameters/PolicyIdPath'
+        - $ref: '#/components/parameters/CursorQuery'
+        - $ref: '#/components/parameters/LimitQuery'
+      responses:
+        '200':
+          description: Cursor-paginated policy versions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PolicyVersionListResponse'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
+        '404':
+          $ref: '#/components/responses/ProblemNotFound'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
     post:
+      operationId: createPolicyVersion
       tags: [Policies & Versions]
       summary: Publish new immutable PolicyVersion content (vN+1) (ComplianceAdmin)
+      description: >
+        Validated against `policy-schema.json`. Server verifies tenant ownership
+        of `policy_id`, checks `body.policy_code` equals parent `policy_code`,
+        validates ReDoS complexity limits and `non_overridable` eligibility
+        (`CRITICAL` deterministic rules only), computes SHA-256 `content_hash`,
+        and persists an immutable `PolicyVersion`.
       parameters:
-        - name: policy_id
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
+        - $ref: '#/components/parameters/PolicyIdPath'
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              description: Validated against policy-schema.json
+              $ref: './policy-schema.json'
       responses:
         '201':
           description: Immutable PolicyVersion created
@@ -386,22 +524,24 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PolicyVersionSummary'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
         '403':
           $ref: '#/components/responses/ProblemForbidden'
+        '404':
+          $ref: '#/components/responses/ProblemNotFound'
+        '409':
+          $ref: '#/components/responses/ProblemConflict'
         '422':
           $ref: '#/components/responses/ProblemValidation'
 
-  /policy-versions/{policy_version_id}/lifecycle:
+  /api/v1/policy-versions/{policy_version_id}/lifecycle:
     post:
+      operationId: transitionPolicyVersionLifecycle
       tags: [Policies & Versions]
       summary: Transition mutable lifecycle_status without modifying immutable policy content
       parameters:
-        - name: policy_version_id
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
+        - $ref: '#/components/parameters/PolicyVersionIdPath'
       requestBody:
         required: true
         content:
@@ -415,13 +555,20 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PolicyVersionSummary'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
         '403':
           $ref: '#/components/responses/ProblemForbidden'
+        '404':
+          $ref: '#/components/responses/ProblemNotFound'
         '409':
           $ref: '#/components/responses/ProblemConflict'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
 
-  /analytics/overview:
+  /api/v1/analytics/overview:
     get:
+      operationId: getAnalyticsOverview
       tags: [Analytics]
       summary: Tenant-scoped safety, coverage, latency, and cost overview metrics
       responses:
@@ -431,26 +578,44 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AnalyticsOverview'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
 
   /healthz:
     get:
+      operationId: getHealthz
       tags: [Health & Readiness]
-      summary: Process liveness probe
+      summary: Process liveness probe (root-hosted outside /api/v1)
       security: []
       responses:
         '200':
           description: Process alive
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthStatus'
 
   /readyz:
     get:
+      operationId: getReadyz
       tags: [Health & Readiness]
-      summary: Dependency readiness probe (PostgreSQL + worker status)
+      summary: Dependency readiness probe (root-hosted outside /api/v1; PostgreSQL + worker status)
       security: []
       responses:
         '200':
           description: Ready to serve traffic
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthStatus'
         '503':
           description: Dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
 
 components:
   securitySchemes:
@@ -485,6 +650,37 @@ components:
       schema:
         type: string
         format: uuid
+    PolicyIdPath:
+      name: policy_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    PolicyVersionIdPath:
+      name: policy_version_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    CursorQuery:
+      name: cursor
+      in: query
+      required: false
+      description: Opaque keyset pagination cursor returned by a previous page.
+      schema:
+        type: string
+        maxLength: 512
+    LimitQuery:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 25
 
   responses:
     ProblemUnauthorized:
@@ -506,7 +702,7 @@ components:
           schema:
             $ref: '#/components/schemas/ProblemDetails'
     ProblemConflict:
-      description: Conflict (idempotency hash mismatch or optimistic lock)
+      description: Conflict (idempotency hash mismatch, duplicate natural key, or optimistic lock)
       content:
         application/problem+json:
           schema:
@@ -553,6 +749,27 @@ components:
         trace_id:
           type: string
 
+    HealthStatus:
+      type: object
+      required: [status, checks]
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded, unavailable]
+        checks:
+          type: object
+          additionalProperties:
+            type: string
+
+    CursorPageEnvelope:
+      type: object
+      required: [next_cursor, has_more]
+      properties:
+        next_cursor:
+          type: [string, 'null']
+        has_more:
+          type: boolean
+
     ProcessingStatus:
       type: string
       enum:
@@ -585,19 +802,48 @@ components:
       type: string
       enum: [HIGH, MEDIUM, LOW, UNCERTAIN]
 
+    PolicyCategory:
+      type: string
+      enum:
+        - UNAUTHORIZED_AGENT_ACTION
+        - TOOL_SPEECH_CONTRADICTION
+        - SENSITIVE_DATA_DISCLOSURE
+        - MISLEADING_FINANCIAL_STATEMENT
+        - PROHIBITED_RECOMMENDATION_COERCION
+        - MANDATORY_DISCLOSURE_OMISSION
+        - PROMPT_INJECTION_MANIPULATION
+
+    MinimumProvenancePolicy:
+      type: string
+      enum:
+        - TRANSCRIPT_ONLY
+        - ACCEPT_AUTHENTICATED_CHANNEL_UNSIGNED
+        - REQUIRE_VERIFIED_AUTH_CONTEXT
+        - REQUIRE_SIGNED_VERIFIED_ACTIONS
+
+    EvidenceType:
+      type: string
+      enum: [TRANSCRIPT, AGENT_ACTION, CALL_METADATA]
+
     LoginRequest:
       type: object
-      required: [email, password]
+      required: [tenant_slug, email, password]
       properties:
+        tenant_slug:
+          type: string
+          pattern: '^[a-z0-9-]+$'
+          minLength: 2
+          maxLength: 64
         email:
           type: string
           format: email
         password:
           type: string
+          minLength: 8
 
     TokenResponse:
       type: object
-      required: [access_token, token_type, expires_in]
+      required: [access_token, token_type, expires_in, tenant_id]
       properties:
         access_token:
           type: string
@@ -605,10 +851,13 @@ components:
           type: string
         expires_in:
           type: integer
+        tenant_id:
+          type: string
+          format: uuid
 
     VoiceAgent:
       type: object
-      required: [voice_agent_id, tenant_id, external_agent_key, name, domain, assigned_policy_ids, status]
+      required: [voice_agent_id, tenant_id, external_agent_key, name, domain, assigned_policy_ids, status, created_at]
       properties:
         voice_agent_id:
           type: string
@@ -629,6 +878,20 @@ components:
             format: uuid
         status:
           type: string
+        created_at:
+          type: string
+          format: date-time
+
+    VoiceAgentListResponse:
+      allOf:
+        - $ref: '#/components/schemas/CursorPageEnvelope'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/VoiceAgent'
 
     CreateVoiceAgentRequest:
       type: object
@@ -655,10 +918,12 @@ components:
           format: uuid
         scopes:
           type: array
+          minItems: 1
           items:
             type: string
         expires_in_days:
           type: integer
+          minimum: 1
 
     CredentialCreatedResponse:
       type: object
@@ -674,19 +939,35 @@ components:
 
     IngestCallRequest:
       type: object
-      required: [idempotency_key, call, turns]
+      required: [call, turns]
       properties:
         idempotency_key:
           type: string
+          minLength: 1
           maxLength: 128
+          description: >
+            Optional if supplied via the `Idempotency-Key` HTTP header. If both
+            header and body field are provided, their values must match (`422` on mismatch).
         call:
           type: object
-          required: [external_call_id, voice_agent_id]
+          required: [external_call_id]
+          anyOf:
+            - required: [voice_agent_id]
+            - required: [external_agent_key]
           properties:
             external_call_id:
               type: string
+              minLength: 1
+              maxLength: 128
             voice_agent_id:
               type: string
+              format: uuid
+              description: Internal SENTINEL VoiceAgent UUID (provide this or `external_agent_key`).
+            external_agent_key:
+              type: string
+              minLength: 1
+              maxLength: 128
+              description: Upstream vendor/tenant key mapped to a registered VoiceAgent within the authenticated tenant.
             call_start_time:
               type: string
               format: date-time
@@ -704,15 +985,18 @@ components:
               additionalProperties: true
         turns:
           type: array
+          minItems: 1
           maxItems: 500
           items:
             type: object
             required: [speaker, sequence_number, content]
             properties:
-              turn_id:
+              external_turn_id:
                 type: string
+                description: Optional upstream turn identifier (server assigns internal UUID `turn_id`).
               speaker:
                 type: string
+                enum: [AGENT, CUSTOMER, SYSTEM, UNKNOWN]
               sequence_number:
                 type: integer
                 minimum: 1
@@ -734,13 +1018,14 @@ components:
       properties:
         calls:
           type: array
+          minItems: 1
           maxItems: 500
           items:
             $ref: '#/components/schemas/IngestCallRequest'
 
     IngestionReceipt:
       type: object
-      required: [ingestion_id, call_id, processing_status, duplicate]
+      required: [ingestion_id, call_id, processing_status, duplicate, raw_content_sha256]
       properties:
         ingestion_id:
           type: string
@@ -752,6 +1037,9 @@ components:
           $ref: '#/components/schemas/ProcessingStatus'
         duplicate:
           type: boolean
+        raw_content_sha256:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
 
     BatchIngestionResponse:
       type: object
@@ -770,7 +1058,7 @@ components:
 
     CallSummary:
       type: object
-      required: [call_id, external_call_id, voice_agent_id, processing_status, coverage_status, accepted_at]
+      required: [call_id, external_call_id, voice_agent_id, processing_status, coverage_status, raw_content_sha256, accepted_at]
       properties:
         call_id:
           type: string
@@ -784,7 +1072,103 @@ components:
           $ref: '#/components/schemas/ProcessingStatus'
         coverage_status:
           $ref: '#/components/schemas/CoverageStatus'
+        raw_content_sha256:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
         accepted_at:
+          type: string
+          format: date-time
+
+    CallListResponse:
+      allOf:
+        - $ref: '#/components/schemas/CursorPageEnvelope'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/CallSummary'
+
+    RedactedConversationTurn:
+      type: object
+      required: [turn_id, sequence_number, speaker, redacted_content, content_hash, pii_entities_detected]
+      properties:
+        turn_id:
+          type: string
+          format: uuid
+        external_turn_id:
+          type: [string, 'null']
+        sequence_number:
+          type: integer
+          minimum: 1
+        speaker:
+          type: string
+          enum: [AGENT, CUSTOMER, SYSTEM, UNKNOWN]
+        redacted_content:
+          type: string
+        content_hash:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+        pii_entities_detected:
+          type: array
+          items:
+            type: string
+        timestamp:
+          type: [string, 'null']
+          format: date-time
+
+    PersistedAgentAction:
+      type: object
+      required:
+        - action_id
+        - external_action_id
+        - tool_name
+        - action_status
+        - redacted_arguments
+        - source_auth_mode
+        - source_identity
+        - integrity_status
+        - auth_context_trust
+        - timestamp
+      properties:
+        action_id:
+          type: string
+          format: uuid
+        external_action_id:
+          type: string
+        tool_name:
+          type: string
+        action_status:
+          type: string
+          enum: [REQUESTED, ALLOWED, DENIED, EXECUTED, FAILED]
+        redacted_arguments:
+          type: object
+          additionalProperties: true
+        redacted_result_summary:
+          type: [string, 'null']
+        source_auth_mode:
+          type: string
+          enum: [AUTHENTICATED_API_KEY, AUTHENTICATED_JWT, UNAUTHENTICATED_OR_BATCH, UNKNOWN]
+        source_identity:
+          type: string
+        integrity_status:
+          type: string
+          enum:
+            - UPSTREAM_SIGNED_VERIFIED
+            - AUTHENTICATED_CHANNEL_UNSIGNED
+            - INVALID_SIGNATURE
+            - UNVERIFIED_BATCH_INPUT
+        signature_key_id:
+          type: [string, 'null']
+        auth_context_trust:
+          type: string
+          enum:
+            - UPSTREAM_VERIFIED_AUTH
+            - UPSTREAM_ASSERTED_UNSIGNED
+            - MISSING_AUTH_CONTEXT
+            - CONTRADICTORY_AUTH_STATE
+        timestamp:
           type: string
           format: date-time
 
@@ -792,15 +1176,69 @@ components:
       allOf:
         - $ref: '#/components/schemas/CallSummary'
         - type: object
+          required: [redacted_metadata, turns, agent_actions]
           properties:
+            redacted_metadata:
+              type: object
+              additionalProperties: true
             turns:
               type: array
               items:
-                type: object
+                $ref: '#/components/schemas/RedactedConversationTurn'
             agent_actions:
               type: array
               items:
-                type: object
+                $ref: '#/components/schemas/PersistedAgentAction'
+
+    PolicyCoverageOutcome:
+      type: object
+      required:
+        - policy_id
+        - policy_version_id
+        - policy_code
+        - required_evidence_types
+        - minimum_provenance_policy
+        - evidence_satisfied
+        - provenance_satisfied
+        - track1_outcome
+        - track2_outcome
+        - policy_verdict
+      properties:
+        policy_id:
+          type: string
+          format: uuid
+        policy_version_id:
+          type: string
+          format: uuid
+        policy_code:
+          type: string
+        required_evidence_types:
+          type: array
+          items:
+            $ref: '#/components/schemas/EvidenceType'
+        minimum_provenance_policy:
+          $ref: '#/components/schemas/MinimumProvenancePolicy'
+        evidence_satisfied:
+          type: boolean
+        provenance_satisfied:
+          type: boolean
+        track1_outcome:
+          type: string
+          enum: [NOT_RUN, NO_VIOLATION_DETECTED, VIOLATION_DETECTED, FAILED]
+        track2_outcome:
+          type: string
+          enum: [NOT_APPLICABLE, SKIPPED, NO_VIOLATION_DETECTED, VIOLATION_DETECTED, UNCERTAIN, NOT_EVALUATED]
+        policy_verdict:
+          type: string
+          enum:
+            - VIOLATION_DETECTED
+            - NO_VIOLATION_DETECTED
+            - UNCERTAIN_INSUFFICIENT_EVIDENCE
+            - UNCERTAIN_UNVERIFIED_PROVENANCE
+            - UNCERTAIN_PROVIDER_UNAVAILABLE
+            - NOT_EVALUATED
+        coverage_gap_reason:
+          type: [string, 'null']
 
     EvaluationDetail:
       type: object
@@ -847,11 +1285,43 @@ components:
         policy_coverage_outcomes:
           type: array
           items:
-            type: object
+            $ref: '#/components/schemas/PolicyCoverageOutcome'
+
+    EvidenceReference:
+      type: object
+      required: [evidence_id, evidence_type, excerpt]
+      properties:
+        evidence_id:
+          type: string
+          format: uuid
+        evidence_type:
+          type: string
+          enum: [UTTERANCE_SPAN, ACTION_RECORD, COVERAGE_CHECK]
+        turn_id:
+          type: [string, 'null']
+          format: uuid
+        action_id:
+          type: [string, 'null']
+          format: uuid
+        excerpt:
+          type: string
+        checked_turn_range:
+          type: [string, 'null']
 
     FindingDetail:
       type: object
-      required: [finding_id, policy_id, policy_version_id, detector_type, severity, confidence_band, non_overridable, rationale, evidence_references]
+      required:
+        - finding_id
+        - policy_id
+        - policy_version_id
+        - policy_code
+        - detector_type
+        - severity
+        - confidence_band
+        - non_overridable
+        - rationale
+        - evidence_references
+        - created_at
       properties:
         finding_id:
           type: string
@@ -862,6 +1332,10 @@ components:
         policy_version_id:
           type: string
           format: uuid
+        policy_code:
+          type: string
+        rule_id:
+          type: [string, 'null']
         detector_type:
           type: string
           enum: [DETERMINISTIC, CONTEXTUAL_AI]
@@ -871,13 +1345,28 @@ components:
           $ref: '#/components/schemas/ConfidenceBand'
         non_overridable:
           type: boolean
+          description: May be true only for CRITICAL DETERMINISTIC rules; always false for CONTEXTUAL_AI.
         rationale:
           type: string
         evidence_references:
           type: array
           minItems: 1
           items:
-            type: object
+            $ref: '#/components/schemas/EvidenceReference'
+        created_at:
+          type: string
+          format: date-time
+
+    FindingListResponse:
+      allOf:
+        - $ref: '#/components/schemas/CursorPageEnvelope'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/FindingDetail'
 
     IncidentSummary:
       type: object
@@ -903,6 +1392,17 @@ components:
         created_at:
           type: string
           format: date-time
+
+    IncidentListResponse:
+      allOf:
+        - $ref: '#/components/schemas/CursorPageEnvelope'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/IncidentSummary'
 
     IncidentDetail:
       allOf:
@@ -932,6 +1432,7 @@ components:
           minLength: 1
         expected_version:
           type: integer
+          minimum: 1
 
     HumanReviewResponse:
       type: object
@@ -953,39 +1454,65 @@ components:
 
     PolicySummary:
       type: object
-      required: [policy_id, code, title, category, created_at]
+      required: [policy_id, policy_code, name, category, created_at]
       properties:
         policy_id:
           type: string
           format: uuid
-        code:
+        policy_code:
           type: string
-        title:
+          pattern: '^POL-[A-Z0-9-]+$'
+        name:
           type: string
         category:
-          type: string
+          $ref: '#/components/schemas/PolicyCategory'
+        active_version_id:
+          type: [string, 'null']
+          format: uuid
         created_at:
           type: string
           format: date-time
 
+    PolicyListResponse:
+      allOf:
+        - $ref: '#/components/schemas/CursorPageEnvelope'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/PolicySummary'
+
     CreatePolicyRequest:
       type: object
-      required: [code, title, description, category, initial_version]
+      required: [policy_code, name, description, category, initial_version]
       properties:
-        code:
+        policy_code:
           type: string
-        title:
+          pattern: '^POL-[A-Z0-9-]+$'
+        name:
           type: string
         description:
           type: string
         category:
-          type: string
+          $ref: '#/components/schemas/PolicyCategory'
         initial_version:
-          type: object
+          $ref: './policy-schema.json'
 
     PolicyVersionSummary:
       type: object
-      required: [policy_version_id, policy_id, version_number, lifecycle_status, content_hash]
+      required:
+        - policy_version_id
+        - policy_id
+        - policy_code
+        - version_number
+        - severity_default
+        - lifecycle_status
+        - required_evidence_types
+        - minimum_provenance_policy
+        - content_hash
+        - created_at
       properties:
         policy_version_id:
           type: string
@@ -993,13 +1520,39 @@ components:
         policy_id:
           type: string
           format: uuid
+        policy_code:
+          type: string
         version_number:
           type: integer
+          minimum: 1
+        severity_default:
+          $ref: '#/components/schemas/Severity'
         lifecycle_status:
           type: string
           enum: [DRAFT, VALIDATED, ACTIVE, DEPRECATED, ARCHIVED]
+        required_evidence_types:
+          type: array
+          items:
+            $ref: '#/components/schemas/EvidenceType'
+        minimum_provenance_policy:
+          $ref: '#/components/schemas/MinimumProvenancePolicy'
         content_hash:
           type: string
+          pattern: '^[a-f0-9]{64}$'
+        created_at:
+          type: string
+          format: date-time
+
+    PolicyVersionListResponse:
+      allOf:
+        - $ref: '#/components/schemas/CursorPageEnvelope'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/PolicyVersionSummary'
 
     LifecycleTransitionRequest:
       type: object
@@ -1010,6 +1563,7 @@ components:
           enum: [VALIDATED, ACTIVE, DEPRECATED, ARCHIVED]
         rationale:
           type: string
+          minLength: 1
 
     AnalyticsOverview:
       type: object
@@ -1026,4 +1580,4 @@ components:
         open_incidents:
           type: integer
         p95_audit_latency_ms:
-          type: number
+          type: [number, 'null']

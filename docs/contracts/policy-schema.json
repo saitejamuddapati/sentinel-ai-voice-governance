@@ -2,16 +2,16 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://sentinel.example.invalid/contracts/policy-schema.json",
   "title": "SENTINEL Declarative Policy DSL Schema",
-  "description": "Schema for validating declarative SENTINEL safety and compliance policies (no executable code or eval permitted).",
+  "description": "Canonical schema for declarative SENTINEL policies (no executable code or eval permitted). Uses standardized field names (policy_code, version_number, severity_default, semantic_criteria, required_evidence_types, minimum_provenance_policy, deterministic_rules, lifecycle_status, content_hash). Server-side validation additionally enforces ReDoS complexity limits and ensures deterministic rule non_overridable=true is permitted only for eligible CRITICAL rules with valid operators and evidence requirements.",
   "type": "object",
   "additionalProperties": false,
   "required": [
     "policy_code",
-    "version",
+    "version_number",
     "name",
     "description",
     "category",
-    "severity",
+    "severity_default",
     "applicable_scope",
     "required_evidence_types",
     "minimum_provenance_policy",
@@ -26,7 +26,7 @@
       "minLength": 5,
       "maxLength": 64
     },
-    "version": {
+    "version_number": {
       "type": "integer",
       "minimum": 1
     },
@@ -52,13 +52,9 @@
         "PROMPT_INJECTION_MANIPULATION"
       ]
     },
-    "severity": {
+    "severity_default": {
       "type": "string",
       "enum": ["CRITICAL", "HIGH", "MEDIUM", "LOW"]
-    },
-    "non_overridable": {
-      "type": "boolean",
-      "default": true
     },
     "applicable_scope": {
       "type": "object",
@@ -123,7 +119,11 @@
     "escalation_conditions": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["escalate_on_violation", "escalate_on_missing_evidence", "escalate_on_unverified_provenance"],
+      "required": [
+        "escalate_on_violation",
+        "escalate_on_missing_evidence",
+        "escalate_on_unverified_provenance"
+      ],
       "properties": {
         "escalate_on_violation": { "type": "boolean" },
         "escalate_on_missing_evidence": { "type": "boolean", "const": true },
@@ -166,6 +166,16 @@
             "SEQUENCE_CONDITION"
           ]
         },
+        "rule_severity": {
+          "type": "string",
+          "enum": ["CRITICAL", "HIGH", "MEDIUM", "LOW"],
+          "description": "Optional rule-specific severity; falls back to policy severity_default when omitted."
+        },
+        "non_overridable": {
+          "type": "boolean",
+          "default": false,
+          "description": "Default is false. May be true only for CRITICAL deterministic rules whose operator and evidence requirements pass server-side validation."
+        },
         "speaker_scope": {
           "type": "array",
           "minItems": 1,
@@ -204,7 +214,19 @@
             "must_precede": { "type": "string" }
           }
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "non_overridable": { "const": true } },
+            "required": ["non_overridable"]
+          },
+          "then": {
+            "properties": { "rule_severity": { "const": "CRITICAL" } },
+            "required": ["rule_severity"]
+          }
+        }
+      ]
     }
   }
 }

@@ -17,8 +17,8 @@
 
 ## 2. Seven Separated Measurement Dimensions (`TEST-009a`, `TEST-018`)
 
-1. **Ingestion Throughput ($\text{calls/s}$):** FastAPI async endpoint + single PostgreSQL tx (`ingestion_events` + `calls` + `turns` + `outbox_events`).
-2. **Track 1 Deterministic Throughput ($\text{calls/s}$):** CPU-bound in-memory normalization + regex/checksum PII + 11 safe deterministic operators (`NFR-002` provisional target: `P95 ≤ 50 ms`).
+1. **Ingestion Throughput ($\text{calls/s}$):** FastAPI async endpoint + synchronous in-memory `raw_content_sha256`, Unicode NFC normalization, deterministic PII/argument redaction (Approach A), and single PostgreSQL tx (`ingestion_events` + redacted `calls`/`turns`/`agent_actions` + `outbox_events`).
+2. **Track 1 Deterministic Throughput ($\text{calls/s}$):** CPU-bound evaluation over already normalized, redacted canonical turns + `pii_entities_detected` metadata + 5-dimension provenance metadata + 11 safe deterministic operators (`NFR-002` provisional target: `P95 ≤ 50 ms`).
 3. **Track 2 Contextual AI Throughput ($\text{calls/s}$):** **Strictly separated** into:
    - *Offline / Mocked Evaluator Mode* (for `TEST-003` ≤180s deterministic E2E & pipeline overhead benchmarking—**never used to claim external LLM API capacity**).
    - *Live External / Local LLM Provider Mode* (governed by provider RPM/TPM limits and network RTT; provisional service-time target `ASM-013`: `P50 ≤ 2.0 s`, `P95 ≤ 5.0 s`, `P99 ≤ 10.0 s`).

@@ -1,6 +1,6 @@
 # 00 – Frontend Information Architecture & Visual Rules
 
-**Document Purpose:** Define SENTINEL's React 19 + TypeScript + Vite 8 UI information architecture (`Workstream K`, `ADR-003`, `ADR-018`), navigation hierarchy, responsive behavior, and mandatory anti-automation-bias visual safeguards (`NFR-018`, `NFR-019`).
+**Document Purpose:** Define SENTINEL's React 19 + TypeScript + Vite UI information architecture (`Workstream K`, `ADR-003`, `ADR-018`), navigation hierarchy, responsive behavior, and mandatory anti-automation-bias visual safeguards (`NFR-018`, `NFR-019`).
 
 ---
 
@@ -38,5 +38,5 @@ SENTINEL Governance Console
    - `CRITICAL` (Crimson `#B91C1C`), `HIGH` (Orange `#C2410C`), `MEDIUM` (Amber `#B45309`), `LOW` (Slate Blue `#1D4ED8`), `NONE` (Neutral Gray).
 5. **Evidence Highlighting & XSS Safety (`SEC-013`):**
    - `UTTERANCE_SPAN` citations highlight matching redacted substrings inside the transcript timeline; `ACTION_RECORD` citations jump to the correlated tool card; `COVERAGE_CHECK` citations render a dedicated absence-verification banner (`checked_turn_range`). All text rendered via React JSX escaping (zero `dangerouslySetInnerHTML`).
-6. **Tables, Filters & Responsiveness:**
-   - Server-side paginated tables (`25`/`50`/`100` rows) supporting multi-filter query params (`severity`, `assessment_verdict`, `coverage_status`, `incident_status`, `voice_agent_id`, date range). Desktop-first 2-pane review layout collapses cleanly to stacked cards on tablet/mobile (`<1024px`).
+6. **Cursor-Paginated Tables, Filters & Responsiveness:**
+   - Cursor-paginated tables (`cursor`, `limit`: `25`/`50`/`100`, envelope `{items, next_cursor, has_more}`) supporting multi-filter query params (`severity`, `assessment_verdict`, `coverage_status`, `incident_status`, `voice_agent_id`, date range) with deterministic ordering. Desktop-first 2-pane review layout collapses cleanly to stacked cards on tablet/mobile (`<1024px`).

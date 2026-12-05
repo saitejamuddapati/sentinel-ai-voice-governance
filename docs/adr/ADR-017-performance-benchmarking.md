@@ -2,10 +2,10 @@
 
 - **1. Decision ID:** `ADR-017`
 - **2. Title:** 7-Metric Bounded Sustained Benchmark (`TEST-009a`) + Pytest/HTTPX/Schemathesis/Playwright Suite
-- **3. Status:** Accepted (Phase 1)
+- **3. Status:** Accepted (Phase 1; Updated Phase 1.1)
 - **4. Context:** `YUBI-001` requires 100k/day capacity, `YUBI-008` requires ≤3-min one-command sample E2E execution (`TEST-003`), and Phase 0.3 mandates separating mock/offline vs. real external-provider throughput (`TEST-009a`).
 - **5. Problem:** Design a reproducible test and performance validation architecture that covers correctness, invariants, security, and scale honestly.
-- **6. Options Considered:** (A) `pytest 9.2.x` + `httpx 0.29.x` + `Schemathesis` (OpenAPI fuzz/contract) + `Playwright 1.65.x` + Python `asyncio` bounded 7-metric benchmark harness; (B) Ad-hoc manual curl tests + unverified 24h estimates.
+- **6. Options Considered:** (A) `pytest` + `httpx` + `Schemathesis` (OpenAPI 3.1 fuzz/contract) + `Playwright` + Python `asyncio` bounded 7-metric benchmark harness (exact package versions locked in `uv.lock` / `package-lock.json` in Phase 2); (B) Ad-hoc manual curl tests + unverified 24h estimates.
 - **7. Advantages:** Automated, deterministic, separates `TEST-003` (≤180s sample run) from `TEST-009a` (bounded 1,000–5,000 call sustained throughput run reporting 7 independent metrics) and `TEST-009b` (`SHOULD HAVE` 25/s stress).
 - **8. Disadvantages:** Real external LLM throughput benchmarks depend on external rate limits and API keys when executed live.
 - **9. Selected Approach:** **Option A — Layered Pytest/HTTPX/Schemathesis/Playwright + Bounded 7-Metric Benchmark Harness.**

@@ -25,15 +25,15 @@ flowchart TB
 ```mermaid
 flowchart TB
     subgraph ClientTier ["Client & Integration Tier"]
-        BROWSER["Safety Reviewer / Admin Browser<br/>(React 19 + TypeScript + Vite 8 SPA)"]
+        BROWSER["Safety Reviewer / Admin Browser<br/>(React 19 + TypeScript + Vite SPA)"]
         UPSTREAM["Upstream Voice Platform / CLI Batch Runner"]
     end
 
     subgraph RuntimeContainers ["SENTINEL Docker Compose Runtime"]
-        FE["Frontend Static Container<br/>(Nginx / Static Bundle + CSP)"]
-        API["Backend API Container<br/>(Python 3.12 + FastAPI 0.165 + Uvicorn)<br/>Auth, Ingestion, Policy CRUD, Review, Analytics"]
-        WORKER["Background Worker Container(s)<br/>(Python 3.12 Worker Pool)<br/>Normalization, PII Redact, Track 1, Track 2, Incidents"]
-        DB[("PostgreSQL 17 Container<br/>Canonical Calls, Turns, Actions, Policies,<br/>Evaluations, Incidents, AuditEvents, Outbox")]
+        FE["Frontend Static Container<br/>(Nginx stable / Static Bundle + CSP)"]
+        API["Backend API Container<br/>(Python 3.12+ + FastAPI 0.x + Pydantic v2 + Uvicorn)<br/>Auth, Ingestion, Redaction (Approach A), Policy CRUD, Review, Analytics"]
+        WORKER["Background Worker Container(s)<br/>(Python 3.12+ Worker Pool)<br/>Ordering, Coverage, 5-Dim Provenance, Track 1, Track 2, Incidents"]
+        DB[("PostgreSQL 17 Container<br/>Redacted Canonical Calls, Turns, Actions, Policies,<br/>Evaluations, Incidents, AuditEvents, Outbox")]
     end
 
     subgraph ExternalProviders ["External / Optional Services"]
@@ -58,7 +58,7 @@ flowchart TB
 ```mermaid
 flowchart LR
     subgraph ChallengeProfile ["Challenge Single-Command Profile (<=180s E2E)"]
-        CMD["Single CLI / Docker Compose Command"] --> C_DB[("postgres:17-alpine")]
+        CMD["Single CLI / Docker Compose Command"] --> C_DB[("PostgreSQL 17")]
         CMD --> C_API["sentinel-api (1 replica)"]
         CMD --> C_WRK["sentinel-worker (1..2 replicas, offline/mock or live Track 2)"]
         CMD --> C_FE["sentinel-ui (Nginx static)"]

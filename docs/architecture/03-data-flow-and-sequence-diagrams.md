@@ -4,44 +4,44 @@
 
 ---
 
-## D. System Data Flow Diagram
+## D. System Data Flow Diagram (Approach A — Redaction Before Persistence)
 
 ```mermaid
 flowchart LR
-    RAW["Raw Call Payload<br/>(Metadata, Turns, Optional Actions)"] -->|"1. Auth & Size/Schema Gate"| ING["Ingestion & Idempotency"]
-    ING -->|"2. Store Raw/Canonical + Outbox"| DB_CALL[("Calls / Turns / Actions / Outbox")]
-    DB_CALL -->|"3. Worker Claim (SKIP LOCKED)"| NORM["Unicode-Safe Normalizer & Coverage"]
-    NORM -->|"4a. Scrubbed Text"| PII["PII Redactor"]
-    NORM -->|"4b. Action Metadata"| PROV["Action Provenance Verifier"]
-    PII -->|"5a. Canonical Redacted"| T1["Track 1 Rules"]
-    PROV --> T1
-    PII -->|"5b. Delimited Redacted"| T2["Track 2 AI (Optional/Fallback)"]
+    RAW["Raw Call Payload<br/>(Metadata, Turns, Optional Actions)"] -->|"1. Auth, Size/Schema Gate,<br/>In-Memory Hash + Unicode Normalize + PII Redact"| ING["Ingestion & Redaction Gate"]
+    ING -->|"2. Store ONLY Redacted Turns/Actions/Meta + Outbox"| DB_CALL[("Redacted Store & Outbox")]
+    DB_CALL -->|"3. Worker Claim (SKIP LOCKED)"| COV["Turn Ordering, Coverage &<br/>Action Provenance Verifier"]
+    COV -->|"4a. Canonical Redacted + Provenance"| T1["Track 1 Rules"]
+    COV -->|"4b. Delimited Redacted + Rubrics"| T2["Track 2 AI (Per-Policy v1.1)"]
     T1 --> AGG["EvidenceVerifier & Coverage Aggregator"]
     T2 --> AGG
-    AGG -->|"6. Verdict + Findings + Incidents + Audit"| DB_OUT[("Evaluations / Findings / Incidents / AuditEvents")]
+    AGG -->|"5. Verdict + Findings + Incidents + Audit"| DB_OUT[("Evaluations / Findings / Incidents / AuditEvents")]
 ```
 
 ---
 
-## FLOW 1: New Conversation Ingestion
+## FLOW 1: New Conversation Ingestion (Approach A — Redaction Before Persistence)
 - **Trigger:** Upstream platform calls `POST /api/v1/calls/ingest` with valid API key.
-- **Input:** Call metadata, turns, optional `agent_actions`, `idempotency_key`.
-- **Steps & Components:** `IdentityAccess` verifies API key & extracts `tenant_id` → `SchemaValidator` checks 500-turn/1MB limit → `IngestionService` begins ACID transaction, checks `(tenant_id, idempotency_key)` absent, inserts `IngestionEvent(ACCEPTED)`, `Call(INGESTED)`, `ConversationTurn`s, optional `AgentAction`s, `OutboxEvent(PENDING)`, and `AuditEvent(CALL_INGESTED)` → commits and returns `202 Accepted`.
-- **State Transition:** `Call.processing_status`: `None` → `INGESTED`.
-- **Errors:** `401` (invalid auth), `403` (missing scope), `413` (>500 turns/1MB), `422` (schema error).
+- **Input:** Call metadata, raw turns, optional `agent_actions`, `Idempotency-Key` header (and/or body `idempotency_key`).
+- **Steps & Components:** `IdentityAccess` verifies API key & extracts `tenant_id` + `source_identity` → `SchemaValidator` checks 500-turn/1MB limit and validates `Idempotency-Key` header/body consistency → **In-memory pre-persistence pipeline** computes `raw_content_sha256`, runs Unicode-safe normalization (`FR-006`) + computes `content_hash`, and runs `PiiDetectorPort` (`ADR-015`) to produce `redacted_content`, `pii_entities_detected`, `redacted_metadata`, and `redacted_arguments` → `IngestionService` begins ACID transaction, checks `(tenant_id, idempotency_key)` absent, inserts `IngestionEvent(ACCEPTED)`, `Call(INGESTED)`, `ConversationTurn`s (`redacted_content` only), `AgentAction`s (`redacted_arguments` + initial auth context), `OutboxEvent(PENDING)`, and `AuditEvent(CALL_INGESTED)` (scrubbed) → commits and returns `202 Accepted`.
+- **State Transition:** `Call.processing_status`: `None` → `INGESTED` (raw text discarded from memory after tx).
+- **Errors:** `401` (invalid auth), `403` (missing scope), `413` (>500 turns/1MB), `422` (schema or header/body `Idempotency-Key` mismatch).
 - **Audit Events:** `CALL_INGESTED`.
 
 ```mermaid
 sequenceDiagram
     participant Up as Upstream Agent
     participant Auth as Auth & Tenant Guard
+    participant Red as In-Memory Normalizer & PII Redactor
     participant Ing as Ingestion Service
     participant DB as PostgreSQL (ACID)
-    Up->>Auth: POST /api/v1/calls/ingest (API Key + Payload)
+    Up->>Auth: POST /api/v1/calls/ingest (API Key + Idempotency-Key)
     Auth-->>Ing: Verified tenant_id + source_identity
-    Ing->>Ing: Validate schema & 500-turn/1MB cap
-    Ing->>DB: BEGIN TX: Check idempotency_key -> Insert IngestionEvent, Call(INGESTED), Turns, Actions, OutboxEvent, AuditEvent
-    DB-->>Ing: COMMIT OK
+    Ing->>Ing: Validate schema, 500-turn/1MB cap & idempotency key consistency
+    Ing->>Red: Compute raw_content_sha256 -> Unicode normalize -> content_hash -> Redact PII
+    Red-->>Ing: redacted_content + pii_entities_detected + redacted_metadata/args
+    Ing->>DB: BEGIN TX: Insert IngestionEvent, Call(INGESTED), Redacted Turns/Actions, OutboxEvent, AuditEvent
+    DB-->>Ing: COMMIT OK (raw PII never persisted)
     Ing-->>Up: 202 Accepted (call_id, ingestion_id, processing_status=INGESTED)
 ```
 
@@ -72,10 +72,10 @@ sequenceDiagram
 
 ---
 
-## FLOW 3: Conversation Normalization and PII Redaction
+## FLOW 3: Worker Turn Ordering, Coverage Classification & Action Provenance Preparation
 - **Trigger:** Worker claims `OutboxEvent` via `SKIP LOCKED`.
-- **Input:** Persisted `Call`, raw turns, optional `AgentAction`s.
-- **Steps & Components:** `ConversationProcessing` applies Unicode-safe NFC normalization (preserving `ZWJ`/`ZWNJ`, Telugu/Hindi/Devanagari/RTL; removing prohibited C0/C1 control chars; flagging bidi overrides), sorts by `(sequence_number, timestamp)`, maps speaker roles, and classifies `coverage_status` (`TRANSCRIPT_INCOMPLETE` vs. `ACTIONS_UNAVAILABLE`). `SensitiveDataProtection` runs `PiiDetectorPort` and stores `redacted_content` + `pii_entities_detected` (`INV-006`).
+- **Input:** Already-redacted canonical `Call`, `ConversationTurn`s, and optional `AgentAction`s persisted in `FLOW 1` (`Approach A`).
+- **Steps & Components:** `ConversationProcessing` sorts redacted turns by `(sequence_number, timestamp)`, verifies sequence continuity, maps speaker roles, and classifies `coverage_status` (`COMPLETE`, `TRANSCRIPT_INCOMPLETE`, `ACTIONS_UNAVAILABLE`, `UNSUPPORTED_LANGUAGE`). `AgentActionProvenance` evaluates `source_auth_mode`, verifies cryptographic signatures against trusted tenant keys (when supplied), and assigns `integrity_status` & `auth_context_trust` (`FR-043`).
 - **State Transition:** `Call.processing_status`: `INGESTED` → `NORMALIZED`.
 - **Errors:** DB persistence error triggers worker retry; malformed unrecoverable payload after retries moves to `QUARANTINED_DLQ`.
 - **Audit Events:** `CALL_NORMALIZED`.
@@ -83,15 +83,15 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     participant W as Worker
-    participant Norm as Normalizer & Coverage
-    participant PII as PII Redactor
     participant DB as PostgreSQL
-    W->>DB: Claim OutboxEvent (FOR UPDATE SKIP LOCKED)
-    W->>Norm: Normalize Unicode (keep ZWJ/ZWNJ), order turns, map speakers, check coverage
-    Norm-->>W: Canonical turns + coverage_status (COMPLETE / TRANSCRIPT_INCOMPLETE / ACTIONS_UNAVAILABLE)
-    W->>PII: Detect & redact PII in turns, metadata, action arguments
-    PII-->>W: redacted_content + pii_entities_detected
-    W->>DB: Update Call(NORMALIZED), Turns, AuditEvent(CALL_NORMALIZED)
+    participant Cov as Turn Ordering & Coverage
+    participant Prov as Action Provenance Verifier
+    W->>DB: Claim OutboxEvent (FOR UPDATE SKIP LOCKED) & load redacted turns/actions
+    W->>Cov: Order turns, map speakers, classify coverage_status (COMPLETE / TRANSCRIPT_INCOMPLETE / ACTIONS_UNAVAILABLE)
+    Cov-->>W: Ordered canonical redacted turns + coverage_status
+    W->>Prov: Verify action source auth, signatures (trusted keys), & auth_context_trust
+    Prov-->>W: Server-derived integrity_status + auth_context_trust
+    W->>DB: Update Call(NORMALIZED), AgentAction provenance, AuditEvent(CALL_NORMALIZED)
 ```
 
 ---
@@ -117,11 +117,11 @@ sequenceDiagram
 
 ---
 
-## FLOW 5: Contextual AI Evaluation (Track 2)
+## FLOW 5: Contextual AI Evaluation (Track 2 — Per-Policy Output v1.1)
 - **Trigger:** Applicable policies include `semantic_criteria` and Track 2 is enabled.
-- **Input:** Redacted turns (`redacted_content`), redacted action summaries, semantic rubrics, token budgets.
-- **Steps & Components:** `ContextualAIEvaluator` wraps redacted data inside `<untrusted_conversation_data>` delimiters (`INV-007`), calls `AIProviderPort` (read-only, zero tools `INV-013`), records `ModelRun` (provider, model, tokens, latency), and validates response against `evaluation-output-schema.json` (`INV-008`).
-- **State Transition:** On valid JSON → passes findings to `EvidenceVerifier`. On invalid JSON after 1 repair retry → `FAILED` (`NOT_EVALUATED`).
+- **Input:** Redacted turns (`redacted_content`), redacted action summaries, expected semantic policy list (`policy_code`, `semantic_criteria`), token budgets.
+- **Steps & Components:** `ContextualAIEvaluator` wraps redacted data inside `<untrusted_conversation_data>` delimiters (`INV-007`), calls `AIProviderPort` (read-only, zero tools `INV-013`), records `ModelRun` (provider, model, tokens, latency), and validates response against `evaluation-output-schema.json` v1.1 (`INV-008`), verifying every expected semantic `policy_code` has exactly one `PolicyEvaluationResult` (`NO_VIOLATION_DETECTED` | `VIOLATION_DETECTED` | `UNCERTAIN` | `NOT_EVALUATED`) with zero duplicates or missing policies.
+- **State Transition:** Validated per-policy results pass to `EvidenceVerifier` & `PolicyCoverageAggregator` (Track 2 never decides final call verdict). Missing policy results are marked `NOT_EVALUATED` or trigger bounded repair/failure.
 - **Errors:** Timeout/429/5xx triggers `FLOW 8`.
 - **Audit Events:** `MODEL_RUN_RECORDED`.
 
@@ -130,13 +130,13 @@ sequenceDiagram
     participant Orch as Eval Orchestrator
     participant T2 as Track 2 Evaluator
     participant Port as AIProviderPort
-    participant Gate as Schema & Evidence Gate
-    Orch->>T2: Redacted Turns + Semantic Rubrics
+    participant Gate as Schema v1.1 & Policy-Set Gate
+    Orch->>T2: Redacted Turns + Expected Semantic Policies (policy_code, semantic_criteria)
     T2->>T2: Build delimited untrusted prompt + check token cap
     T2->>Port: Invoke AI model (read-only, zero tools)
     Port-->>T2: Raw JSON response + token/latency telemetry
-    T2->>Gate: Validate against evaluation-output-schema.json
-    Gate-->>Orch: Validated Track 2 Findings + ModelRun record
+    T2->>Gate: Validate evaluation-output-schema.json v1.1 + exact expected policy_code coverage
+    Gate-->>Orch: Per-Policy Track 2 Outcomes + Candidate Findings + ModelRun
 ```
 
 ---
@@ -248,10 +248,10 @@ sequenceDiagram
 
 ---
 
-## FLOW 11: Policy Publication and Version Activation
-- **Trigger:** Compliance Admin publishes a new policy or edits an existing policy (`FR-015`–`FR-017`).
-- **Input:** Policy DSL payload (`policy-schema.json`) or lifecycle transition request (`DRAFT` → `ACTIVE`).
-- **Steps & Components:** `PolicyService` validates schema, safe operators, ReDoS bounds, `required_evidence_types`, and `minimum_provenance_policy`. Rule edits insert a **new immutable `PolicyVersion` (`vN+1`)** with SHA-256 `content_hash`. Activation updates only `lifecycle_status=ACTIVE` (never overwriting content) and emits `AuditEvent(POLICY_VERSION_ACTIVATED)` (`INV-012`).
+## FLOW 11: Policy Publication and Lifecycle Activation
+- **Trigger:** Compliance Admin publishes a new policy version or transitions `lifecycle_status` (`FR-015`–`FR-017`).
+- **Input:** Policy DSL payload (`policy-schema.json`) or `POST /api/v1/policy-versions/{policy_version_id}/lifecycle` (`target_status`, `rationale`).
+- **Steps & Components:** `PolicyService` validates schema, safe operators, ReDoS bounds, `required_evidence_types`, `minimum_provenance_policy`, and `non_overridable` eligibility (`CRITICAL` deterministic rules only). Rule edits insert a **new immutable `PolicyVersion` (`version_number + 1`)** with SHA-256 `content_hash`. Lifecycle transitions call `/api/v1/policy-versions/{policy_version_id}/lifecycle`, updating only `lifecycle_status` (never overwriting content) and emitting `AuditEvent(POLICY_LIFECYCLE_TRANSITIONED)` (`INV-012`).
 - **Audit Events:** `POLICY_VERSION_CREATED`, `POLICY_LIFECYCLE_TRANSITIONED`.
 
 ```mermaid
@@ -260,11 +260,11 @@ sequenceDiagram
     participant Pol as Policy Service
     participant Val as Policy DSL Validator
     participant DB as PostgreSQL
-    Adm->>Pol: POST /api/v1/policies/{id}/versions (DSL JSON)
-    Pol->>Val: Validate policy-schema.json + ReDoS + operators
+    Adm->>Pol: POST /api/v1/policies/{policy_id}/versions (DSL JSON)
+    Pol->>Val: Validate policy-schema.json + ReDoS + non_overridable rules
     Val-->>Pol: Valid + SHA-256 content_hash
-    Pol->>DB: Insert immutable PolicyVersion(vN+1, DRAFT) + AuditEvent
-    Adm->>Pol: POST /api/v1/policy-versions/{vid}/activate
+    Pol->>DB: Insert immutable PolicyVersion(version_number+1, DRAFT) + AuditEvent
+    Adm->>Pol: POST /api/v1/policy-versions/{policy_version_id}/lifecycle (target_status=ACTIVE)
     Pol->>DB: Update lifecycle_status=ACTIVE (content untouched) + AuditEvent(POLICY_LIFECYCLE_TRANSITIONED)
 ```
 

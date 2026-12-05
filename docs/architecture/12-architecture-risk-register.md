@@ -6,7 +6,7 @@
 | :--- | :--- | :--- | :--- |
 | `RISK-001` | Prompt injection hijacking Track 2 | Untrusted `<untrusted_conversation_data>` delimiters + independent unoverridable Track 1 (`INV-011`) + zero evaluator tools (`INV-013`). | `TEST-006` adversarial injection suite. |
 | `RISK-002` | Silent evaluation failure marked clean | 4-axis state schema forbidding `NO_VIOLATION_DETECTED` unless `COMPLETED` + all policies satisfied (`INV-009`, `INV-019`). | `TEST-004` fault-injection tests. |
-| `RISK-003` | PII leakage to external AI or logs | `PiiDetectorPort` pre-egress redaction + `redacted_content` storage + `structlog` scrubbing processor (`ADR-015`, `ADR-011`). | `TEST-007` labeled PII leak scan. |
+| `RISK-003` | PII leakage to external AI or logs | Approach A redaction before canonical DB persistence + `PiiDetectorPort` pre-egress verification + `redacted_content` storage + `structlog` scrubbing (`ADR-015`, `ADR-011`). | `TEST-007` labeled PII leak scan. |
 | `RISK-004` | Cross-tenant BOLA exposure | Auth-derived `TenantContext`, composite `(tenant_id, id)` FKs, mandatory repository `WHERE tenant_id =` (`ADR-014`). | `TEST-007` cross-tenant BOLA suite. |
 | `RISK-005` | Excessive evaluator autonomy | `AIProviderPort` runs read-only with zero tool-calling bindings (`ADR-009`, `INV-013`). | Architecture & `TEST-004` checks. |
 | `RISK-006` | Overfitting / hardcoded rules | Declarative JSON/YAML Policy DSL (`ADR-010`) + 4-way Dev/Cal/Held-Out/Adversarial dataset split (`TEST-019`). | Policy swap test + unseen eval slice. |

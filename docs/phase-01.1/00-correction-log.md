@@ -1,0 +1,45 @@
+# 00 – Phase 1.1 Architecture Correction Log
+
+**Phase:** 1.1 – Architecture Corrections, Contract Alignment & Design Consistency
+**Baseline Reviewed:** Phase 1 Blueprint (`b036541070942e8ce381ef767bf0ee22b0340a69`)
+**Scope:** Architecture, schema, OpenAPI, ADR, UI, and planning alignment only (zero application code or migrations created).
+
+---
+
+## Summary of Resolved Issues
+
+| Correction ID | Severity | Issue Addressed | Resolution Summary | Phase 0 IDs |
+| :--- | :---: | :--- | :--- | :--- |
+| `COR-001` | `CRITICAL` | Contradiction between canonical raw storage vs. redaction timing & worker responsibility | Adopted **Approach A (Redaction Before Canonical Persistence)**: compute `raw_content_sha256` + Unicode NFC `content_hash` + redact turns/metadata/arguments synchronously in memory during ingestion; persist only `redacted_*` columns (`FR-014`/`SEC-017` remain Tier B). | `INV-006`, `FR-012`, `FR-013`, `FR-014`, `SEC-009`, `SEC-010`, `SEC-017` |
+| `COR-002` | `CRITICAL` | Incomplete & overlapping `AgentAction` provenance model (`signature_verified` boolean alongside `integrity_status`) | Formalized 5-dimension server-derived provenance matrix across `calls.coverage_status`, `agent_actions`, and `policy_versions`; removed redundant `signature_verified` boolean; aligned enums across DB and OpenAPI; ensured `INVALID_SIGNATURE` never masquerades as missing evidence. | `FR-043`, `FR-044`, `INV-014`, `INV-019`, `OQ-019` |
+| `COR-003` | `CRITICAL` | Track 2 JSON output returned aggregate call verdict instead of per-policy outcomes | Upgraded `evaluation-output-schema.json` to `1.1` (`policy_results[]` keyed by `policy_code` with `NO_VIOLATION_DETECTED`/`VIOLATION_DETECTED`/`UNCERTAIN`/`NOT_EVALUATED`); server validates exact expected set, rejects duplicates/unknowns, never coerces omitted/uncertain to pass, and computes call-level verdict. | `FR-020`..`FR-022`, `FR-044`, `INV-003`, `INV-008`, `INV-019` |
+| `COR-004` | `HIGH` | Policy field name drift (`code` vs `policy_code`, `semantic_rubric` vs `semantic_criteria`, `severity` vs `severity_default`) & table count off-by-one (`21` vs `22`) | Standardized canonical naming dictionary across `policy-schema.json`, PostgreSQL schema (`05`), OpenAPI, and docs; recounted physical tables and numbered `voice_agent_policies` explicitly as Table 6 (**22 physical tables total**). | `FR-015`..`FR-017`, `INV-002` |
+| `COR-005` | `HIGH` | Policy-level `non_overridable` defaulted to `true`, risking AI/noisy-rule override lock-in | Moved `non_overridable` to `DeterministicRule` level with `default: false`; permitted `true` only for validated `CRITICAL` deterministic Track 1 rules (`policy-schema.json` `allOf` + DB `CHECK` blocking `CONTEXTUAL_AI` from `non_overridable=true`). | `INV-011`, `FR-019` |
+| `COR-006` | `HIGH` | OpenAPI contract gaps: missing `tenant_slug` on login, plain array lists, missing `operationId`s, `/api/v1` vs root probe placement, UUID vs `external_*` ambiguity, underspecified `Idempotency-Key` conflict rules | Root base URL + explicit `/api/v1/*` business paths + root `/healthz`/`/readyz`; added `tenant_slug` to `LoginRequest`; cursor-paginated `{items, next_cursor, has_more}` on all list endpoints; unique `operationId` on every operation; canonical `POST /api/v1/policy-versions/{policy_version_id}/lifecycle`; distinct UUIDs vs `external_*` strings; `422` on `Idempotency-Key` header/body mismatch. | `SEC-001`, `SEC-003`, `INV-004`, `INV-005`, `FR-001` |
+| `COR-007` | `HIGH` | Unverified future patch/minor version claims across ADRs and container specs | Removed unverified patch numbers (`0.165.x`, `2.14.x`, `8.x`, `1.45.x`, `26.1.x`, `2.2.366`, `3.3.x`, `9.2.x`, `0.29.x`, `1.65.x`, `1.27-alpine`, `node:24`); stated supported-line decisions (`Python 3.12+`, `FastAPI 0.x + Pydantic v2`, `React 19 + TypeScript + Vite`, `Node.js Active LTS`, `PostgreSQL 17`, `SQLAlchemy 2.0 + psycopg 3 + Alembic`, `OpenTelemetry Python SDK + structlog`, `Nginx stable`) resolved & locked in Phase 2. | `YUBI-009`, `SEC-016a`, `NFR-015` |
+
+---
+
+## Detailed Change Records
+
+### `COR-001` — Approach A PII Redaction Before Canonical Persistence
+- **Affected Files:** `docs/architecture/00-system-architecture-overview.md`, `01-system-context-and-container-design.md`, `02-component-architecture.md`, `03-data-flow-and-sequence-diagrams.md`, `04-module-boundaries-and-interfaces.md`, `05-database-and-logical-schema.md`, `06-background-processing-design.md`, `07-security-and-privacy-architecture.md`, `08-observability-design.md`, `09-performance-and-capacity-model.md`, `docs/adr/ADR-015-data-protection.md`, `ADR-005-background-processing.md`, `docs/contracts/openapi.yaml`, `docs/planning/00-product-plan.md`, `01-frozen-mvp-scope.md`, `02-feature-priority-matrix.md`, `03-release-and-delivery-roadmap.md`, `04-implementation-backlog.md`.
+- **What Changed:** Ingestion synchronously computes `raw_content_sha256` on raw HTTP input, normalizes text to Unicode NFC (`content_hash`), and redacts turns (`redacted_content`), metadata (`redacted_metadata`), and `AgentAction` arguments (`redacted_arguments`) via `PiiDetectorPort` inside memory before writing PostgreSQL records and `outbox_events`. Worker processes operate exclusively on already-redacted canonical turns and `pii_entities_detected` tags.
+- **Limitation / Tradeoff:** Default deterministic mode relies on regex/checksum/context recognizers and makes no universal NER recall claim unless optional Presidio/spaCy NLP weights are enabled; historical replay (`FR-034`) inspects retained redacted data unless a future Tier B encrypted vault (`FR-014`/`SEC-017`) is enabled.
+
+### `COR-002` — Five-Dimension `AgentAction` Provenance Model
+- **Affected Files:** `docs/contracts/agent-action-schema.json`, `openapi.yaml`, `docs/architecture/02-component-architecture.md`, `03-data-flow-and-sequence-diagrams.md`, `04-module-boundaries-and-interfaces.md`, `05-database-and-logical-schema.md`, `07-security-and-privacy-architecture.md`, `11-test-architecture.md`, `docs/adr/ADR-007-authentication-and-authorization.md`, `docs/planning/01-frozen-mvp-scope.md`, `02-feature-priority-matrix.md`, `04-implementation-backlog.md`, `docs/ui-design/02-wireframes.md`.
+- **What Changed:** Removed `signature_verified` boolean across DB and contracts; established authoritative `source_auth_mode`, `source_identity`, `integrity_status`, `signature_key_id`, `auth_context_trust`, plus call-level `coverage_status` and policy-level `minimum_provenance_policy`. Upstream `agent-action-schema.json` accepts input telemetry (`external_action_id`, optional `event_signature`) only—server derives all trust dimensions.
+
+### `COR-003` — Track 2 Per-Policy Structured Output (`v1.1`)
+- **Affected Files:** `docs/contracts/evaluation-output-schema.json`, `docs/architecture/02-component-architecture.md`, `03-data-flow-and-sequence-diagrams.md`, `04-module-boundaries-and-interfaces.md`, `05-database-and-logical-schema.md`, `11-test-architecture.md`, `docs/adr/ADR-009-contextual-evaluation.md`, `docs/planning/*`, `docs/ui-design/01-screen-specifications.md`, `02-wireframes.md`.
+- **What Changed:** Track 2 output includes `schema_version: "1.1"` and `policy_results[]` with conditional invariants (`NO_VIOLATION_DETECTED` requires 0 findings; `VIOLATION_DETECTED` requires ≥1 finding). Server verifies exact 1:1 coverage with expected semantic policies and aggregates call verdict via `PolicyCoverageAggregator` & `RiskClassifier`.
+
+### `COR-004` & `COR-005` — Policy Naming, 22 Tables & Rule-Level `non_overridable`
+- **Affected Files:** `docs/contracts/policy-schema.json`, `openapi.yaml`, `docs/architecture/00`, `02`, `04`, `05`, `07`, `11`, `docs/adr/README.md`, `ADR-004`, `ADR-006`, `ADR-010`, `docs/planning/01`, `02`, `03`, `04`, `docs/ui-design/01`.
+- **Phase 0 Terminology Bridge:** Phase 0 (`docs/discovery/`) uses descriptive prose such as `semantic_rubric` in requirement notes; Phase 1.1 freezes the canonical schema/DB/API identifier as `semantic_criteria` (containing the `rubric`, `positive_indicators`, and `negative_exclusions` fields) without modifying frozen Phase 0 documents.
+- **What Changed:** Physical table count corrected to **22** (`voice_agent_policies` Table 6). `non_overridable` moved to `DeterministicRule` (`default: false`), blocked from `CONTEXTUAL_AI` by DB `CHECK` constraint and from non-`CRITICAL` deterministic rules by `policy-schema.json` `allOf` + server validation.
+
+### `COR-006` & `COR-007` — OpenAPI Alignment & Technology Baseline Hygiene
+- **Affected Files:** `docs/contracts/openapi.yaml`, `docs/architecture/01`, `03`, `08`, `10`, `docs/adr/README.md` & `ADR-002`..`018`, `docs/ui-design/00`, `01`, `02`, `docs/planning/03`, `04`.
+- **What Changed:** Standardized root host + `/api/v1/*` vs root health probes, cursor pagination, `operationId`s, `tenant_slug` login, UUID vs `external_*` typing, `Idempotency-Key` `422` rule, canonical `/lifecycle` route, and supported-line stack specs deferring exact patch locks to Phase 2.

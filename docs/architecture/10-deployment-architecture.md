@@ -6,12 +6,12 @@
 
 ## 1. Docker Compose Service Topology (Challenge & Local Dev)
 
-| Service | Base Image (Pinned Digest/Tag) | Ports | Responsibilities & Healthcheck |
+| Service | Supported Line / Runtime Target (Pinned in Phase 2) | Ports | Responsibilities & Healthcheck |
 | :--- | :--- | :--- | :--- |
-| **`postgres`** | `postgres:17-alpine` | `5432` (internal) | Durable store; `pg_isready` healthcheck; initializes DB + restricted app DB role. |
-| **`api`** | `python:3.12-slim` (multi-stage `uv --frozen`) | `8000` | Runs Alembic migrations on startup (or init step), FastAPI + Uvicorn; `/readyz` healthcheck. |
-| **`worker`** | Same image as `api` (`sentinel worker`) | Metrics `9090` | Polls `outbox_events` (`SKIP LOCKED`), runs normalization, PII redaction, Track 1, Track 2, incidents, audit. |
-| **`frontend`** | `node:24-alpine` builder → `nginx:1.27-alpine` | `3000` / `80` | Serves static React 19 + Vite 8 SPA + proxies `/api/*` to `api:8000` with strict CSP headers. |
+| **`postgres`** | `PostgreSQL 17` (official image pinned in Phase 2 Compose/lock) | `5432` (internal) | Durable store; `pg_isready` healthcheck; initializes DB + restricted app DB role. |
+| **`api`** | `Python 3.12+` slim (multi-stage `uv --frozen`) | `8000` | Runs Alembic migrations on startup (or init step), FastAPI (`0.x` + Pydantic v2) + Uvicorn, synchronous Approach A redaction; root `/readyz` healthcheck. |
+| **`worker`** | Same image as `api` (`sentinel worker`) | Metrics `9090` | Polls `outbox_events` (`SKIP LOCKED`), runs turn ordering, coverage classification, 5-dimension `AgentAction` provenance, Track 1, Track 2 (v1.1 per-policy), incidents, audit. |
+| **`frontend`** | `Node.js Active LTS` builder → `Nginx stable` | `3000` / `80` | Serves static React 19 + TypeScript + Vite SPA + proxies `/api/*` and `/healthz`/`/readyz` to `api:8000` with strict CSP headers. |
 
 ---
 

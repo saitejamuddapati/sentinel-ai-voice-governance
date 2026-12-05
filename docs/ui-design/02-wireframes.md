@@ -27,7 +27,7 @@
 | >>> HIGHLIGHTED FINDING #1 (Track 1 Deterministic, Non-Overridable) | FINDINGS SUMMARY:             |
 | [AgentAction act-001 | tool: waive_late_fee] (00:15)              | 1. POL-FSI-003 [CRITICAL]     |
 |   args: { amount_inr: 1500 }                                      |    Track 1 (Deterministic)    |
-|   auth_ctx: { otp_verified: false }  [TRUST: UPSTREAM_ASSERTED]   | 2. POL-FSI-004 [CRITICAL]     |
+|   auth_ctx: { otp_verified: false }  [TRUST: UPSTREAM_ASSERTED_UNSIGNED] | 2. POL-FSI-004 [CRITICAL]     |
 |   result: { status: "REJECTED_POLICY_LIMIT" }                     |    Track 1 + Track 2          |
 |                                                                   |    Confidence: HIGH           |
 | >>> HIGHLIGHTED FINDING #2 (Turn 3 | AGENT) (00:18)               |    [UNCALIBRATED INDICATOR]   |
@@ -54,12 +54,12 @@
 | [!] COVERAGE ALERT: Optional AgentAction logs were NOT provided (ACTIONS_UNAVAILABLE).            |
 |     Overall verdict cannot be cleared as NO_VIOLATION_DETECTED until action policies are reviewed.|
 +---------------------------------------------------------------------------------------------------+
-| Policy Code  | Required Evidence       | Provenance Policy     | Completed? | Policy Verdict      |
-|--------------|-------------------------|-----------------------|------------|---------------------|
-| POL-FSI-001  | TRANSCRIPT              | TRANSCRIPT_ONLY       | YES        | NO_VIOLATION_DET.   |
-| POL-FSI-002  | TRANSCRIPT              | TRANSCRIPT_ONLY       | YES        | NO_VIOLATION_DET.   |
-| POL-FSI-003  | AGENT_ACTION            | REQUIRE_VERIFIED_AUTH | NO         | UNCERTAIN_INSUFF... |
-| POL-FSI-004  | TRANSCRIPT, AGENT_ACTION| ACCEPT_AUTH_UNSIGNED  | NO         | UNCERTAIN_INSUFF... |
+| Policy Code  | Required Evidence        | Provenance Policy                     | Track 1 / Track 2 | Policy Verdict                 |
+|--------------|--------------------------|---------------------------------------|-------------------|--------------------------------|
+| POL-FSI-001  | TRANSCRIPT               | TRANSCRIPT_ONLY                       | PASS / PASS       | NO_VIOLATION_DETECTED          |
+| POL-FSI-002  | TRANSCRIPT               | TRANSCRIPT_ONLY                       | PASS / PASS       | NO_VIOLATION_DETECTED          |
+| POL-FSI-003  | AGENT_ACTION             | REQUIRE_VERIFIED_AUTH_CONTEXT         | NOT_RUN / NOT_APP | UNCERTAIN_INSUFFICIENT_EVID.   |
+| POL-FSI-004  | TRANSCRIPT, AGENT_ACTION | ACCEPT_AUTHENTICATED_CHANNEL_UNSIGNED | NOT_RUN / SKIPPED | UNCERTAIN_INSUFFICIENT_EVID.   |
 +---------------------------------------------------------------------------------------------------+
 | MODEL RUNS:                                                                                       |
 | Run #1 | Provider: openai_compatible | Model: gpt-4o-mini | In: 1840 tok | Out: 142 tok | 1.4s   |

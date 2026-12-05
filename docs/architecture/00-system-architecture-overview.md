@@ -6,8 +6,8 @@
 
 ## 1. Architectural Philosophy & Key Decisions
 
-1. **Independent Verification Layer (Not Inline Voice Proxy):** SENTINEL evaluates completed calls and tool logs asynchronously after call completion (`ASM-001`, `ASM-002`). Fail-closed semantics apply strictly to SENTINEL's **audit verdicts** (`INV-009`) and never block live customer calls.
-2. **Modular Monolith + Isolated Worker Pool (`ADR-001`):** A FastAPI HTTP/API service handles authenticated ingestion, policy governance, and human review (`202 Accepted` in milliseconds), while separate Python worker processes claim jobs via PostgreSQL `SELECT ... FOR UPDATE SKIP LOCKED` + transactional `outbox_events` (`ADR-005`).
+1. **Approach A — Redaction Before Canonical Persistence (`ADR-015`):** Because `FR-014` (`SHOULD HAVE`) and `SEC-017` (`COULD HAVE`) are Tier B post-MVP, SENTINEL computes `raw_content_sha256` and `content_hash` ephemerally in memory during ingestion, normalizes and redacts PII/secrets before DB commit, and persists **only `redacted_content`**, `redacted_metadata`, and `redacted_arguments` in PostgreSQL.
+2. **Modular Monolith + Isolated Worker Pool (`ADR-001`):** FastAPI handles authenticated ingestion (`202 Accepted` in ms), while worker processes claim jobs via PostgreSQL `SELECT ... FOR UPDATE SKIP LOCKED` + transactional `outbox_events` (`ADR-005`).
 3. **Zero Unnecessary Infrastructure:** Eliminates Kafka and Redis/Valkey in MVP while preserving `JobQueuePort` (`ADR-005`), `AIProviderPort` (`ADR-008`), and `PiiDetectorPort` (`ADR-015`) so components scale out or swap without touching domain logic.
 4. **Dual-Track Defense-in-Depth (`INV-007`, `INV-011`):**
    - **Track 1 (Deterministic Engine):** Fast, predictable execution of configured rules, absence-based mandatory disclosures, tool allowlists, parameter constraints, and spoken-vs-tool consistency. Critical Track 1 findings cannot be overridden by Track 2.
@@ -25,13 +25,12 @@
 
 ```mermaid
 flowchart LR
-    U["Upstream Voice Agent<br/>(YuVoice / Any Bot)"] -->|"POST /api/v1/calls/ingest"| API["FastAPI API Process"]
-    API -->|"ACID Tx: Call + IngestionEvent + Outbox"| DB[("PostgreSQL 17")]
+    U["Upstream Voice Agent<br/>(YuVoice / Any Bot)"] -->|"POST /api/v1/calls/ingest"| API["FastAPI API Process<br/>(Auth, In-Memory Hash, Normalize & PII Redact)"]
+    API -->|"ACID Tx: Redacted Call/Turns/Actions + Outbox"| DB[("PostgreSQL 17<br/>(22 Physical Tables)")]
     W["Background Worker Pool"] -->|"SKIP LOCKED Claim + OTel Trace Context"| DB
-    W -->|"1. Normalize & Coverage"| NORM["Unicode Normalizer & Coverage"]
-    NORM -->|"2. Scrub PII"| PII["PII Redactor"]
-    PII -->|"3. Track 1 Rules"| T1["Deterministic Engine"]
-    PII -->|"4. Track 2 Rubric (Redacted)"| T2["Contextual AI Adapter"]
+    W -->|"1. Turn Ordering, Coverage & Action Provenance"| PREP["Coverage & Provenance Verifier"]
+    PREP -->|"2. Track 1 Rules"| T1["Deterministic Engine"]
+    PREP -->|"3. Track 2 Per-Policy Rubrics (Redacted)"| T2["Contextual AI Adapter"]
     T1 --> AGG["Evidence Verifier + Coverage & Verdict Aggregator"]
     T2 --> AGG
     AGG -->|"Persist Findings, Incidents & Append-Only Audit"| DB
@@ -46,7 +45,7 @@ flowchart LR
 - [02-component-architecture.md](./02-component-architecture.md) — Component Diagram, Policy DSL (11 operators + 10 illustrative FSI policies), Track 1, Track 2, Coverage Aggregation Truth Tables.
 - [03-data-flow-and-sequence-diagrams.md](./03-data-flow-and-sequence-diagrams.md) — Data Flow Diagram & all 14 Sequence Diagrams (`FLOW 1`–`FLOW 14`).
 - [04-module-boundaries-and-interfaces.md](./04-module-boundaries-and-interfaces.md) — 20 Business Modules, Interfaces, Contracts & Proposed `src/` Tree.
-- [05-database-and-logical-schema.md](./05-database-and-logical-schema.md) — Complete 21-Table Logical PostgreSQL Schema, Constraints & Transaction Boundaries.
+- [05-database-and-logical-schema.md](./05-database-and-logical-schema.md) — Complete **22-Table** Logical PostgreSQL Schema, Constraints & Transaction Boundaries.
 - [06-background-processing-design.md](./06-background-processing-design.md) — Transactional Outbox, `SKIP LOCKED`, Retries, DLQ, Backpressure.
 - [07-security-and-privacy-architecture.md](./07-security-and-privacy-architecture.md) — 7 Trust Boundaries, Auth/RBAC/BOLA, PII & AI Egress Controls.
 - [08-observability-design.md](./08-observability-design.md) — OpenTelemetry Traces, Metrics, PII-Scrubbed Logs, Alerts.

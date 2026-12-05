@@ -36,29 +36,29 @@ flowchart TD
 - **Tests & DoD:** `docker compose build` succeeds cleanly; `pytest` & `vitest` smoke tests pass; `.env` remains untracked.
 
 ### Phase 3: Core Backend, Identity, Tenant Isolation & Database
-- **Objective:** Implement FastAPI app shell, PostgreSQL 17 schema & Alembic migrations, JWT/API-key auth, RBAC, tenant-scoping middleware, `AuditEvent` append-only repository, and OpenTelemetry base setup.
-- **Prerequisites:** Phase 2.
+- **Objective:** Implement FastAPI app shell, PostgreSQL 17 schema (all 22 physical tables) & Alembic migrations, `tenant_slug`-aware JWT/API-key auth, RBAC, tenant-scoping middleware, `AuditEvent` append-only repository, and OpenTelemetry base setup.
+- **Prerequisites:** Phase 2 (including official package version resolution & lockfile pinning).
 - **Features & Reqs:** `SEC-001`..`SEC-003`, `SEC-014`, `INV-004`, `INV-016`, `FR-032`, `NFR-008`, `NFR-016`.
 - **Modules Affected:** `identity_access`, `tenant_management`, `voice_agent_registry`, `audit_events`, `observability`.
-- **Expected Files:** DB models, Alembic migration `0001_initial_schema.py`, auth dependencies, tenant-scoped base repository, `/healthz` & `/readyz`.
+- **Expected Files:** DB models, Alembic migration `0001_initial_schema.py`, auth dependencies, tenant-scoped base repository, root `/healthz` & `/readyz`.
 - **Tests & DoD:** Auth `401`, RBAC `403`, cross-tenant BOLA tests pass (`TEST-007`); `AuditEvent` update/delete blocked (`INV-016`).
 
-### Phase 4: Conversation Ingestion, Normalization, PII Protection & Action Provenance
-- **Objective:** Implement REST & batch ingestion, idempotency deduplication, `outbox_events` + PostgreSQL `SKIP LOCKED` worker loop, Unicode-safe normalization (`ZWJ`/`ZWNJ`/RTL), PII detection/redaction, and 5-dimension `AgentAction` provenance tracking.
+### Phase 4: Conversation Ingestion, Approach A Redaction, Normalization & Action Provenance
+- **Objective:** Implement REST & batch ingestion, `Idempotency-Key` consistency (`422`/`409`), synchronous **Approach A** in-memory `raw_content_sha256` + NFC normalization (`content_hash`) + PII/argument redaction prior to persistence, `outbox_events` + PostgreSQL `SKIP LOCKED` worker loop, turn ordering & coverage classification (`ZWJ`/`ZWNJ`/RTL safe), and server-derived 5-dimension `AgentAction` provenance tagging.
 - **Prerequisites:** Phase 3.
 - **Features & Reqs:** `FR-001`..`FR-004`, `FR-006`..`FR-009`, `FR-012`, `FR-013`, `FR-038`, `FR-043`, `INV-001`, `INV-005`, `INV-006`, `INV-014`.
 - **Modules Affected:** `conversation_ingestion`, `conversation_processing`, `sensitive_data_protection`, `agent_action_provenance`, `integration_adapters`, `background_processing`.
-- **Tests & DoD:** Idempotency `INV-005` tests, Unicode matrix (`TEST-005`: EN/TE/HI/ZWJ/ZWNJ/RTL/control chars), labeled PII redaction leak scans (`NFR-010`), and action provenance unit/integration tests pass.
+- **Tests & DoD:** Idempotency `INV-005` tests, Unicode matrix (`TEST-005`: EN/TE/HI/ZWJ/ZWNJ/RTL/control chars), zero-raw-PII DB/log leak scans (`NFR-010`), and action provenance unit/integration tests pass.
 
 ### Phase 5: Policy Management & Track 1 Deterministic Engine
-- **Objective:** Implement Policy DSL loader/validator (`policy-schema.json`), immutable `PolicyVersion` store + audited lifecycle transitions, and Track 1 deterministic operator engine (phrase, bounded regex, absence disclosure checks, tool allowlists, parameter bounds, spoken-vs-tool consistency).
+- **Objective:** Implement Policy DSL loader/validator (`policy-schema.json` with canonical `policy_code`/`version_number`/`severity_default`/`semantic_criteria` and rule-level `non_overridable`), immutable `PolicyVersion` store + audited `/api/v1/policy-versions/{policy_version_id}/lifecycle` transitions, and Track 1 deterministic operator engine.
 - **Prerequisites:** Phase 3.
 - **Features & Reqs:** `FR-015`..`FR-017`, `FR-019`, `FR-023`, `INV-002`, `INV-011`, `NFR-002`.
 - **Modules Affected:** `policy_management`, `deterministic_evaluation`.
 - **Tests & DoD:** Policy content immutability (`INV-002`), dynamic policy swap (`YUBI-006`), safe regex timeout/ReDoS guard, absence-based `COVERAGE_CHECK` tests pass (`TEST-001`, `TEST-004`).
 
-### Phase 6: Contextual AI Evaluation (Track 2) & Provider Abstraction
-- **Objective:** Implement `AIProviderPort` (external HTTP LLM adapter, local adapter, deterministic/offline fallback), untrusted-data framing, input/output token caps, strict JSON schema gate (`evaluation-output-schema.json`), `ModelRun` provenance logging, and degraded fallback routing.
+### Phase 6: Contextual AI Evaluation (Track 2, v1.1) & Provider Abstraction
+- **Objective:** Implement `AIProviderPort` (external HTTP LLM adapter, local adapter, deterministic/offline fallback), untrusted-data framing, input/output token caps, strict per-policy `evaluation-output-schema.json` v1.1 gate (`policy_results[]`), `ModelRun` provenance logging, and degraded fallback routing.
 - **Prerequisites:** Phases 4 & 5.
 - **Features & Reqs:** `FR-020`..`FR-022`, `FR-024`, `FR-040`, `INV-007`..`INV-010`, `INV-013`, `SEC-011`..`013`, `SEC-015`, `SEC-019`, `SEC-020`, `NFR-012`, `NFR-017`.
 - **Modules Affected:** `contextual_ai_evaluation`.
@@ -72,7 +72,7 @@ flowchart TD
 - **Tests & DoD:** Truth-table tests for mixed policies under `ACTIONS_UNAVAILABLE` and unverified/invalid/contradictory action provenance (`INV-019`), hallucinated-citation rejection (`INV-003`), incident deduplication, and review audit tests pass.
 
 ### Phase 8: Frontend Dashboard & Human Review Workspace
-- **Objective:** Build React 19 + TypeScript + Vite 8 compliance console covering login, overview metrics, voice agents, conversation explorer, evaluation details, incident queue, human review workspace with evidence highlighting & uncertainty/coverage warnings, and policy viewer.
+- **Objective:** Build React 19 + TypeScript + Vite compliance console covering `tenant_slug` login, overview metrics, voice agents, conversation explorer, evaluation details, cursor-paginated queues, human review workspace with evidence highlighting & uncertainty/coverage warnings, and policy viewer.
 - **Prerequisites:** Phase 7 APIs stabilized.
 - **Features & Reqs:** `NFR-018`, `NFR-019`, `SEC-013`, `ADR-003`, `ADR-018`, `docs/ui-design/`.
 - **Modules Affected:** `frontend/src/`.

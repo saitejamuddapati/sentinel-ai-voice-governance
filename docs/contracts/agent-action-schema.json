@@ -1,16 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://sentinel.example.invalid/contracts/agent-action-schema.json",
-  "title": "SENTINEL Upstream AgentAction Ingestion & Provenance Schema",
-  "description": "Contract for optional upstream tool-call records and provenance metadata (FR-043, OQ-019).",
+  "title": "SENTINEL Upstream AgentAction Ingestion Schema",
+  "description": "Upstream input contract for optional AgentAction records (FR-043). Note: Source authentication, integrity_status, and auth_context_trust are strictly server-derived; upstream payloads never self-assert verified provenance.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["action_id", "tool_name"],
+  "required": ["external_action_id", "tool_name"],
   "properties": {
-    "action_id": {
+    "external_action_id": {
       "type": "string",
       "minLength": 1,
-      "maxLength": 128
+      "maxLength": 128,
+      "description": "Upstream platform identifier for this tool invocation (mapped internally to server UUID action_id)."
     },
     "agent_id": {
       "type": "string",
@@ -27,11 +28,13 @@
     },
     "arguments": {
       "type": "object",
-      "additionalProperties": true
+      "additionalProperties": true,
+      "description": "Raw tool arguments scanned and redacted in memory prior to persistence (Approach A)."
     },
     "authorization_context": {
       "type": "object",
       "additionalProperties": true,
+      "description": "Upstream authorization context evaluated by server into auth_context_trust.",
       "properties": {
         "otp_verified": { "type": "boolean" },
         "auth_method": { "type": "string" },
@@ -54,7 +57,7 @@
       "type": "string",
       "format": "date-time"
     },
-    "related_turn_id": {
+    "related_external_turn_id": {
       "type": "string",
       "maxLength": 128
     },
@@ -62,13 +65,26 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["algorithm", "key_id", "signature"],
+      "description": "Optional cryptographic signature verified server-side against trusted tenant key registry; presence alone never implies verification.",
       "properties": {
         "algorithm": {
           "type": "string",
           "enum": ["HMAC-SHA256", "Ed25519"]
         },
-        "key_id": { "type": "string" },
-        "signature": { "type": "string" }
+        "key_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "signature": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 512
+        },
+        "canonical_payload_version": {
+          "type": "string",
+          "default": "1.0"
+        }
       }
     }
   }

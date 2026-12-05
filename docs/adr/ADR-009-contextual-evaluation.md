@@ -1,12 +1,12 @@
 # ADR-009: Contextual Evaluation Strategy
 
 - **1. Decision ID:** `ADR-009`
-- **2. Title:** Read-Only Consolidated Contextual Evaluation with Prompt Isolation & Strict Output Schema Gate
-- **3. Status:** Accepted (Phase 1)
+- **2. Title:** Read-Only Per-Policy Contextual Evaluation (`evaluation-output-schema.json` v1.1) with Prompt Isolation & Schema Gate
+- **3. Status:** Accepted (Phase 1; Updated Phase 1.1)
 - **4. Context:** Evaluating 20 policies via 20 separate LLM calls per conversation would multiply latency and cost by 20× at 100k calls/day (`ASM-016`, `RISK-009`), while unconstrained LLM outputs risk prompt injection (`INV-007`), hallucinated citations (`INV-003`), and malformed JSON (`INV-008`).
 - **5. Problem:** Design Track 2 contextual evaluation to be safe, cost-bounded, verifiable, and strictly read-only.
-- **6. Options Considered:** (A) Consolidated semantic rubric evaluation per call (or policy batch) over redacted, XML/delimiter-isolated transcripts with strict JSON Schema output (`evaluation-output-schema.json`) and zero tool permissions; (B) 1-LLM-call-per-policy fan-out; (C) Agentic ReAct evaluator with tool calls.
-- **7. Advantages:** Option A reduces LLM calls by ~10×–20× (`NFR-024`), eliminates `LLM03:2026` Excessive Agency (`INV-013`), blocks private chain-of-thought storage, and validates every cited turn/excerpt against canonical redacted data (`INV-003`).
+- **6. Options Considered:** (A) Consolidated semantic rubric evaluation per call (or policy batch) over redacted, XML/delimiter-isolated transcripts emitting strict per-policy `policy_results[]` (`evaluation-output-schema.json` v1.1: `NO_VIOLATION_DETECTED`, `VIOLATION_DETECTED`, `UNCERTAIN`, `NOT_EVALUATED`) per `PolicyVersion.semantic_criteria` (with internal `rubric`) and zero tool permissions; (B) 1-LLM-call-per-policy fan-out; (C) Agentic ReAct evaluator with tool calls.
+- **7. Advantages:** Option A reduces LLM calls by ~10×–20× (`NFR-024`), eliminates `LLM03:2026` Excessive Agency (`INV-013`), blocks private chain-of-thought storage, guarantees per-policy outcome fidelity (server rejects duplicate/unknown `policy_code`s, never silently turns omitted/uncertain results into `NO_VIOLATION_DETECTED`, and performs final call aggregation), and validates every cited turn/excerpt against canonical redacted data (`INV-003`).
 - **8. Disadvantages:** Very large policy sets (>25 complex semantic rubrics) may require batching into 2–3 rubric groups to maintain LLM attention quality.
 - **9. Selected Approach:** **Option A — Read-Only Consolidated Rubric Evaluation + Strict Schema & Evidence Gate.**
 - **10. Reasons:** Balances detection quality, bounded token cost (`ASM-015`, `ASM-016`), and strict safety invariants (`INV-003`, `INV-007`, `INV-008`, `INV-013`).
