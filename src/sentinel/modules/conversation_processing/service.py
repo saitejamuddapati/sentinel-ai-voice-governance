@@ -13,7 +13,7 @@ SUPPORTED_LANGUAGES = {"en", "en-in", "hi", "te", "ta", "bn", "mr", "kn"}
 
 _RE_C0_C1 = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]")
 _RE_BIDI = re.compile(r"[\u202a-\u202e\u2066-\u2069]")
-_RE_SUSPICIOUS_ZW = re.compile(r"(?<=[A-Za-z0-9])[\u200b\u200c\u200d\ufeff](?=[A-Za-z0-9])")
+_RE_SUSPICIOUS_ZW = re.compile(r"(?:[\u200b\ufeff]|(?<=[A-Za-z0-9])[\u200c\u200d](?=[A-Za-z0-9]))")
 
 
 @dataclass(frozen=True, slots=True)
