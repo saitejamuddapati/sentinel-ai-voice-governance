@@ -99,12 +99,12 @@
 - **MoSCoW Priority:** **MUST HAVE** (Core MVP).
 
 ### `CAP-010`: Deterministic Rule-Based Detection
-- **Business Purpose:** Enforce invariant safety checks, mandatory disclosure presence/absence checks, tool allowlists, parameter bounds, and spoken-vs-tool consistency checks deterministically (`INV-011`).
-- **User Benefit:** Guarantees fast, predictable enforcement of critical safety invariants that cannot be silenced by an LLM.
-- **Required Inputs:** Canonical call/turns/actions + active `PolicyVersion`.
-- **Expected Outputs:** Evidence-bound deterministic `Finding` records.
+- **Business Purpose:** Enforce configured deterministic safety checks, absence-based mandatory disclosure checks, tool allowlists, parameter bounds, and spoken-vs-tool consistency checks (`INV-011`).
+- **User Benefit:** Deterministic checks provide predictable execution of configured rules and invariants that cannot be silenced by contextual AI (`INV-011`). Their effectiveness remains dependent on rule correctness, input quality, evidence availability, policy coverage, and correct implementation.
+- **Required Inputs:** Canonical call/turns/actions + active `PolicyVersion` (`required_evidence_types`).
+- **Expected Outputs:** Evidence-bound deterministic `Finding` records and per-policy coverage outcomes.
 - **Dependencies:** `CAP-002`, `CAP-005`, `CAP-009`.
-- **Complexity:** Medium | **Testing:** Unit, absence-violation, and adversarial obfuscation tests.
+- **Complexity:** Medium | **Testing:** Unit, absence-violation, policy-coverage, and adversarial obfuscation tests.
 - **MoSCoW Priority:** **MUST HAVE** (Core MVP).
 
 ### `CAP-011`: Contextual AI-Based Evaluation
@@ -171,10 +171,10 @@
 - **MoSCoW Priority:** **SHOULD HAVE** (Rich visual dashboard in Tier B; structured summary JSON/CLI output included in MVP `CAP-019`/`CAP-020`).
 
 ### `CAP-018`: Historical Policy Replay
-- **Business Purpose:** Non-destructively re-evaluate stored conversations against a new `PolicyVersion` (`evaluation_mode=REPLAY`) without altering `LIVE` records (`INV-017`).
-- **User Benefit:** Quantifies rule impact and catches historical blind spots safely.
-- **Required Inputs:** Historical calls + target `policy_version_id`.
-- **Expected Outputs:** Isolated `REPLAY` evaluations + comparison delta.
+- **Business Purpose:** Non-destructively re-evaluate retained canonical `Call`, `ConversationTurn`, and available `AgentAction` records against a selected immutable `PolicyVersion` (`evaluation_mode=REPLAY`) without altering `LIVE` records (`INV-017`).
+- **User Benefit:** Quantifies rule impact and catches historical blind spots safely while logging replay events to `AuditEvent`.
+- **Required Inputs:** Retained canonical calls/turns/actions + target immutable `policy_version_id`.
+- **Expected Outputs:** Isolated `REPLAY` evaluations + comparison delta + `AuditEvent` record.
 - **Dependencies:** `CAP-009`, `CAP-010`, `CAP-011`, `CAP-016`.
 - **Complexity:** Medium–High | **Testing:** Non-mutation & diff tests (conditional on replay implementation).
 - **MoSCoW Priority:** **SHOULD HAVE** (Data-model separation in MVP; full batch replay job runner in Tier B / Post-MVP).
@@ -182,7 +182,7 @@
 ### `CAP-019`: Batch Evaluation
 - **Business Purpose:** Run deterministic + contextual evaluation over sample/adversarial call datasets via a single command (`YUBI-008`).
 - **User Benefit:** Proves correctness, invariant compliance, and performance in ≤3 minutes.
-- **Required Inputs:** Synthetic JSON/JSONL dataset + policy bundle.
+- **Required Inputs:** Synthetic JSON/JSONL dataset + configured policy set.
 - **Expected Outputs:** Per-call verdicts, invariant check summary, precision/recall/F1 (if labeled).
 - **Dependencies:** `CAP-001`–`CAP-016`.
 - **Complexity:** Medium | **Testing:** Timed ≤180s E2E benchmark run.

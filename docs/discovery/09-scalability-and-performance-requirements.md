@@ -46,7 +46,7 @@ $$\text{10-Hour Business-Day Distribution (`ASM-007`)} = \frac{100{,}000 \text{ 
 | :--- | :--- | :--- |
 | **1. Sample Application Execution (`NFR-001`)** | **`Yubi-Explicit` (`YUBI-008`)** | **≤ 180 seconds (3 minutes)** end-to-end via one documented command. |
 | **2. Sustained Daily Processing (`NFR-004`)** | **`Yubi-Explicit` (`YUBI-001`)** + **`ASM-007`** | **100,000 calls/day** (~**1.16 calls/s** 24h mean; ~**2.78 calls/s** 10h business-day distribution). |
-| **3. Stress & Burst Workload (`NFR-005`)** | **`Assumption` (`ASM-007`, `ASM-020`)** | **6–12 calls/s** (5×–10× daily-mean stress) and **25 calls/s** short-burst stress absorbed via queue buffering & backpressure with zero dropped calls. |
+| **3. Stress & Burst Workload (`NFR-005`)** | **`Assumption` (`ASM-007`, `ASM-020`)** | **6–12 calls/s** (5×–10× daily-mean stress) and **25 calls/s** short-burst stress absorbed via queue buffering & backpressure with zero dropped calls (`TEST-009b`). |
 | **4. Individual Audit Service Time (`NFR-002`, `NFR-003`)** | **`Assumption` (`ASM-012`, `ASM-013`)** | Track 1 deterministic: **P95 ≤ 50 ms**. Full hybrid audit (when contextual AI runs): **P50 ≤ 2.0 s, P95 ≤ 5.0 s, P99 ≤ 10.0 s**. |
 | **5. Normal-Load Queue-to-Completion (`NFR-005`, `ASM-010`)** | **`Assumption` (`ASM-010`)** | Ingestion-to-terminal audit completion **P95 ≤ 30 seconds** under normal load. |
 
@@ -57,6 +57,6 @@ $$\text{10-Hour Business-Day Distribution (`ASM-007`)} = \frac{100{,}000 \text{ 
 | Scenario | Workload Profile | Verification Goal |
 | :--- | :--- | :--- |
 | **BM-1: Challenge E2E Run** | Sample + unseen/adversarial evaluation suite via single command. | Proves `NFR-001` (≤ 180 s) & 100% invariant pass rate (`TEST-003`, `TEST-004`). |
-| **BM-2: 10-Hour Business-Day Sustained** | Synthetic stream at **~2.78 calls/s** equivalent (~100k calls over 10h). | Verifies `NFR-004` sustained throughput, store contention, & memory stability. |
-| **BM-3: 5×–10× Stress & 25/s Short Burst** | **6–12 calls/s** sustained stress + **25 calls/s** short burst spike. | Verifies `NFR-005` backpressure, normal **P95 ≤ 30 s** recovery, & zero OOM/drops. |
-| **BM-4: Adversarial & Fault Stress** | Up to **500-turn / 1 MB** calls (`ASM-009`) + malformed inputs + `429`/`503` provider faults. | Verifies `NFR-023` payload caps & `INV-009`/`INV-010` fail-closed resilience. |
+| **BM-2: Bounded 100k/Day Equivalent Capacity (`TEST-009a`, `MUST HAVE`)** | Reproducible bounded synthetic batch (e.g., 1,000–5,000 calls) measuring sustained pipeline throughput without requiring a 24-hour run. | Proves `NFR-004` sustained throughput ≥ **2.78 calls/s** (10h rate) & ≥ **1.16 calls/s** (24h mean), store stability, & bounded RAM. |
+| **BM-3: 5×–10× Stress & 25/s Short Burst (`TEST-009b`, `SHOULD HAVE`)** | **6–12 calls/s** sustained stress + **25 calls/s** short burst spike + extended `429`/`503` fault injection. | Verifies `NFR-005` backpressure, normal **P95 ≤ 30 s** recovery, & zero OOM/drops. |
+| **BM-4: Adversarial & Payload Cap Stress** | Up to **500-turn / 1 MB** calls (`ASM-009`) + malformed inputs + Unicode/control-char edge cases. | Verifies `NFR-023` payload caps & `INV-009`/`INV-010` fail-closed resilience. |

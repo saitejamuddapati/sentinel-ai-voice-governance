@@ -161,15 +161,15 @@
 - **Relevant Technical Findings:** Article 14 mandates effective human oversight for **high-risk AI systems** (e.g., certain creditworthiness/credit-scoring systems listed in Annex III), specifically warning against **automation bias** (Art. 14(4)(b)) and requiring override/stop capabilities. *Applicability Note:* Applies to AI systems meeting the Act's EU scope and high-risk criteria—**not** automatically to all voice agents globally.
 - **How It Influences SENTINEL:** Motivated `NFR-019` (anti-automation-bias warnings, rationale on overrides) and `INV-018` (explicit uncalibrated-score tagging).
 
-### `REF-013`: Voice Agent Latency & Percentile Monitoring Benchmarks
-- **Source Title:** Voice AI Latency & Evaluation Engineering Documentation (Hamming AI)
+### `REF-013`: Hamming AI Voice Agent Evaluation & Latency Guidance
+- **Source Title:** *How to Evaluate Voice Agents: Complete Framework for Testing & Monitoring*
 - **Organization:** Hamming AI
-- **Source Type:** **Industry Technical Blog / Practitioner Benchmark**
-- **Publication/Update Date:** 2025–2026 (exact post date varies by article; accessed 2026-12-05)
-- **URL:** `https://hamming.ai/` (practitioner voice-agent latency & evaluation guides)
+- **Source Type:** **Vendor-Published Practitioner Guidance** (not independent academic benchmarks or proof of SENTINEL performance)
+- **Publication/Update Date:** January 24, 2026
+- **URL:** `https://hamming.ai/resources/how-to-evaluate-voice-agents-2026`
 - **Date Accessed:** `2026-12-05`
-- **Relevant Technical Findings:** Explains why averages hide conversational tail breakdowns and recommends tracking **P50, P90/P95, and P99** percentiles per pipeline stage (ASR, LLM, TTS) alongside deterministic script/disclosure assertions.
-- **How It Influences SENTINEL:** Informed `NFR-003`, `TEST-008`, `TEST-018` percentile focus, and separating P50 from arithmetic mean in Little's Law (`09-scalability`).
+- **Relevant Technical Findings:** Highlights why mean latency masks tail-end failures in live voice pipelines (ASR → LLM → TTS), advocating per-stage P50/P90/P95/P99 percentile tracking and automated evaluation of script/disclosure compliance.
+- **How It Influences SENTINEL:** Informed `NFR-003`, `TEST-008`, `TEST-018` percentile measurement and separating arithmetic mean $\bar{W}$ from P50 in Little's Law (`09-scalability`). *Critical Distinction:* Live voice-agent conversational turn latency (measured by Hamming for telephony bots) is completely distinct from SENTINEL's post-call audit processing latency; vendor numbers are never cited as proof of SENTINEL's own performance.
 
 ### `REF-014`: Judging LLM-as-a-Judge (Academic Research on Judge Biases)
 - **Source Title:** *Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena* (`arXiv:2306.05685`)
@@ -221,15 +221,15 @@
 - **Relevant Technical Findings:** Combines regex/checksum pattern recognizers with NLP entity recognition (`Analyzer` + `Anonymizer`), highlighting CPU/memory costs that require bounded inputs and backpressure in event pipelines.
 - **How It Influences SENTINEL:** Informed `FR-012`/`FR-013` layered PII detection, offset-preserving redaction (`05-data-requirements`), and `INV-006` realism boundaries.
 
-### `REF-017`: Apache Kafka Idempotence & Distributed Delivery Semantics
-- **Source Title:** *Apache Kafka Documentation – Message Delivery & Idempotence*
+### `REF-017`: Apache Kafka 4.1 Producer Idempotence Configuration
+- **Source Title:** *Apache Kafka 4.1 Documentation – Producer Configs (`enable.idempotence`)*
 - **Organization:** Apache Software Foundation
 - **Source Type:** **Open-Source Technical Documentation**
-- **Publication/Update Date:** Living documentation (accessed 2026-12-05)
-- **URL:** `https://kafka.apache.org/documentation/`
+- **Publication/Update Date:** Kafka 4.1 release documentation (accessed 2026-12-05)
+- **URL:** `https://kafka.apache.org/41/configuration/producer-configs/`
 - **Date Accessed:** `2026-12-05`
-- **Relevant Technical Findings:** Details at-least-once delivery behavior, sequence-numbered idempotent retries, and handling duplicate deliveries without side-effect duplication.
-- **How It Influences SENTINEL:** Reinforced `FR-003` (`INV-005` idempotency keys), `FR-005` (DLQ quarantine), `FR-007` (out-of-order turn reconciliation), and `NFR-005`/`NFR-023` (backpressure).
+- **Relevant Technical Findings:** Documents `enable.idempotence` (default `true` since 3.0, requiring `acks=all`, `retries > 0`, and `max.in.flight.requests.per.connection <= 5`), which prevents duplicate writes caused by **producer-to-broker network retries** within a single producer session.
+- **How It Influences SENTINEL:** Clarifies architectural boundaries: broker producer idempotence protects *transport retries* only—it does **not** guarantee end-to-end exactly-once processing across consumers or replace SENTINEL's application-level idempotency keys (`FR-003`), database uniqueness constraints, or incident deduplication (`INV-005`).
 
 ---
 

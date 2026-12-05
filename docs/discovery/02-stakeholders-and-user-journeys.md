@@ -24,13 +24,14 @@ Seven potential roles were proposed for investigation. Each is evaluated for nec
 
 ### `UJ-001`: Connecting a Voice-Agent System
 - **Primary Actor:** Integration Developer (with Organization Administrator approval)
-- **User Objective:** Register an upstream autonomous voice agent and verify that its call transcripts and action logs can be securely ingested by SENTINEL.
+- **MVP Status:** **Core MVP (`MUST HAVE`)**
+- **User Objective:** Register an upstream autonomous voice agent and verify that its call transcripts and optional action logs can be securely ingested by SENTINEL.
 - **Preconditions:** Tenant organization exists; Organization Admin has provisioned scoped API credentials for the Integration Developer.
 - **Steps:**
-  1. Register a `VoiceAgent` entity under the tenant (`agent_id`, name, domain/use-case, default policy profile).
+  1. Register a `VoiceAgent` entity under the tenant (`agent_id`, name, domain/use-case, `assigned_policy_ids` via direct policy assignment).
   2. Obtain scoped ingestion API token bound strictly to that tenant.
   3. Send a synthetic validation call payload to the ingestion endpoint.
-  4. Confirm receipt (`ingestion_id`, `call_id`, `status=ACCEPTED`), check canonical normalization preview, and verify trace ID in telemetry.
+  4. Confirm receipt (`ingestion_id`, `call_id`, `processing_status=INGESTED`), check canonical normalization preview, and verify trace ID in telemetry.
 - **Expected Outcome:** Voice agent is active; test payload passes schema validation, PII redaction check, and initial evaluation without exposing cross-tenant data.
 - **Failure Conditions:** Invalid/missing tenant token (`401/403`); schema mismatch (`422` with field-level diagnostics); payload exceeds max request size (`413`).
 
@@ -97,15 +98,16 @@ Seven potential roles were proposed for investigation. Each is evaluated for nec
 - **Expected Outcome:** Subsequent evaluations automatically pick up `vN+1` while historical evaluations retain `vN`.
 - **Failure Conditions:** Malformed rule expression or invalid regex/schema fails validation; unauthorized user (e.g., Integration Developer) receives `403`.
 
-### `UJ-007`: Replaying Historical Conversations
-- **Primary Actor:** Compliance Administrator (Tier B / Post-MVP Orchestrator; Data Model Ready in MVP)
-- **User Objective:** Re-evaluate previously audited conversations against a newly drafted or published policy version to uncover missed violations or measure rule changes.
-- **Preconditions:** Historical calls persisted in canonical store; target `policy_version_id` exists.
+### `UJ-007`: Replaying Historical Conversations *(Tier B / `SHOULD HAVE` – Post-MVP)*
+- **Primary Actor:** Compliance Administrator
+- **MVP Status:** **`SHOULD HAVE` / Post-MVP (`CAP-018`, `FR-034`)** — Not a mandatory MVP release blocker; data model maintains `evaluation_mode` separation (`LIVE` vs. `REPLAY`) in MVP.
+- **User Objective:** Re-evaluate retained canonical `Call`, `ConversationTurn`, and available `AgentAction` records against a selected immutable `PolicyVersion` without modifying historical `LIVE` evaluations.
+- **Preconditions:** Historical canonical records retained in store; target immutable `policy_version_id` exists.
 - **Steps:**
-  1. Select replay filter (date range, voice-agent ID, previous outcome) and target `policy_version_id`.
+  1. Select replay filter (date range, voice-agent ID, previous outcome) and target immutable `policy_version_id`.
   2. Launch replay job tagged `evaluation_mode=REPLAY`.
-  3. System runs evaluation pipeline over selected calls without overwriting original `LIVE` evaluation or `LIVE` audit records.
-  4. View comparison delta report (newly flagged calls, resolved false positives, severity shifts).
+  3. System runs evaluation pipeline over retained canonical calls/turns/actions without overwriting original `LIVE` evaluation or `LIVE` audit records.
+  4. Emit replay outcome to `AuditEvent` and view comparison delta report (newly flagged calls, resolved false positives, severity shifts).
 - **Expected Outcome:** Clear before/after impact analysis with complete separation between historical `LIVE` records and `REPLAY` evaluations.
 - **Failure Conditions:** Attempting to overwrite original `LIVE` evaluation rejected by data-layer immutability; replay job exceeds quota and is throttled without starving live ingestion.
 
@@ -120,8 +122,9 @@ Seven potential roles were proposed for investigation. Each is evaluated for nec
 - **Expected Outcome:** Bottlenecks, provider degradations, or anomalous violation spikes are rapidly diagnosed.
 - **Failure Conditions:** Telemetry backend unavailable must not halt core auditing pipeline; logs must never expose raw PII (`INV-006`).
 
-### `UJ-009`: Exporting an Audit Report
+### `UJ-009`: Exporting an Audit Report *(Tier B / `SHOULD HAVE` – Post-MVP)*
 - **Primary Actor:** Auditor (or Compliance Administrator)
+- **MVP Status:** **`SHOULD HAVE` / Post-MVP (`FR-033`)** — Not a mandatory MVP release blocker.
 - **User Objective:** Generate a verifiable, tenant-scoped audit report covering a time window, voice agent, or incident set for internal or regulatory review.
 - **Preconditions:** Authenticated Auditor role within tenant.
 - **Steps:**

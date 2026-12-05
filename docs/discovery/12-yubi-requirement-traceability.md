@@ -8,11 +8,11 @@
 
 | ID | Yubi Mandate | Source | Target Phase | Explicit Artifacts / Downstream IDs | Primary Eval Category |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **YUBI-001** | Continuously audit autonomous voice agents at 100,000 daily calls against policy violations & safety breaches. | Problem Statement 4 (Page 1) | Phase 1–3 | `FR-001`, `FR-019`, `FR-020`, `FR-023`, `FR-027`, `NFR-004`, `TEST-009`, `INV-001` | Correctness (35%) & Performance (20%) |
+| **YUBI-001** | Continuously audit autonomous voice agents at 100,000 daily calls against policy violations & safety breaches. | Problem Statement 4 (Page 1) | Phase 1–3 | `FR-001`, `FR-019`, `FR-020`, `FR-023`, `FR-027`, `FR-043`, `FR-044`, `NFR-004`, `TEST-009a`, `INV-001` | Correctness (35%) & Performance (20%) |
 | **YUBI-002** | Any suitable technology stack may be used (not locked in Phase 0/0.1). | Assignment Guidelines | Phase 1 | `FR-038`, `FR-040`, `NFR-020` | Software Engineering (25%) |
 | **YUBI-003** | AI development assistants permitted; mandatory AI Assistance Audit Log section inside `SUBMISSION.md` (tools used + ≥1 genuine AI error, diagnosis, and correction). | Assignment Guidelines | Phase 4 (tracked across 0–4) | `FR-041` (`SUBMISSION.md` AI Assistance Audit Log) | Software Engineering (25%) & Tech Defence (20%) |
 | **YUBI-004** | Professional repository structure. | Assignment Guidelines | Phase 1–4 | Required artifacts: `README.md`, `SUBMISSION.md`, `Dockerfile`/pinned build config, `src/`, `tests/` (`NFR-014`) | Software Engineering (25%) |
-| **YUBI-005** | Automated tests must demonstrate important invariants. | Assignment Guidelines | Phase 1–3 | `INV-001`..`INV-016`, `INV-018` (`INV-017` conditional on replay), `TEST-001`, `TEST-002`, `TEST-004` | Correctness (35%) & Software Engineering (25%) |
+| **YUBI-005** | Automated tests must demonstrate important invariants. | Assignment Guidelines | Phase 1–3 | `INV-001`..`INV-016`, `INV-018`, `INV-019` (`INV-017` conditional on replay), `TEST-001`, `TEST-002`, `TEST-004` | Correctness (35%) & Software Engineering (25%) |
 | **YUBI-006** | Hardcoded and over-fitted solutions are prohibited. | Assignment Guidelines | Phase 1–3 | `FR-015`, `FR-016`, `NFR-014`, `TEST-019`, `RISK-006` | Correctness (35%) |
 | **YUBI-007** | Unseen and adversarial inputs may be used during evaluation. | Assignment Guidelines | Phase 1–3 | `FR-006`..`FR-009`, `FR-021`, `INV-007`, `TEST-005`, `TEST-006`, `TEST-019` | Correctness (35%) |
 | **YUBI-008** | One documented command must build and run end-to-end on sample evaluation data within 3 minutes. | Assignment Guidelines | Phase 2–3 | `FR-002`, `FR-040`, `NFR-001`, `TEST-003`, `RISK-016` | Performance (20%) & Software Engineering (25%) |
@@ -35,7 +35,7 @@ To prevent enterprise feature bloat from jeopardizing the achievable 3-minute Ch
 
 ## 3. Master Traceability Matrix
 
-### A. Functional Requirements (`FR-001`..`FR-042`)
+### A. Functional Requirements (`FR-001`..`FR-044`)
 
 | ID | Origin | Governance Tier | Purpose Summary | Impl. Phase | Priority | Testing Method | Eval Category |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -44,7 +44,8 @@ To prevent enterprise feature bloat from jeopardizing the achievable 3-minute Ch
 | `FR-003` | `Derived-Guidance` | Tier 3 (Security/Inv) | Idempotent deduplication on ingestion | Phase 1–2 | `MUST HAVE` | Concurrent duplicate test | Correctness |
 | `FR-004` | `Derived-Guidance` | Tier 3 (Security) | Input schema & 500-turn/1MB size validation | Phase 1 | `MUST HAVE` | Negative/fuzz unit tests | Software Engineering |
 | `FR-005` | `Derived-Guidance` | Tier 4 (Production) | Dead-letter quarantine (`QUARANTINED_DLQ`) | Phase 3 / Post-MVP | `SHOULD HAVE` | Fault-injection test | Reliability / SE |
-| `FR-006` | `Derived-Guidance` | Tier 2 (MVP) | Canonical transcript normalization | Phase 1 | `MUST HAVE` | Unicode/control-char tests | Correctness |
+| `FR-043` | `Derived-Guidance` | Tier 3 (Integrity) | Agent action ingestion & provenance verification | Phase 1–2 | `MUST HAVE` | Action provenance tests | Correctness / SE |
+| `FR-006` | `Derived-Guidance` | Tier 2 (MVP) | Unicode-safe transcript normalization | Phase 1 | `MUST HAVE` | Multilingual & control-char tests | Correctness |
 | `FR-007` | `Derived-Guidance` | Tier 2 (MVP) | Out-of-order turn reconciliation | Phase 1 | `MUST HAVE` | Edge-case ordering tests | Correctness |
 | `FR-008` | `Derived-Guidance` | Tier 2 (MVP) | Speaker role normalization & spoof isolation | Phase 1 | `MUST HAVE` | Role-mapping & spoof tests | Correctness |
 | `FR-009` | `Derived-Guidance` | Tier 2 (MVP) | Separate `TRANSCRIPT_INCOMPLETE` vs. `ACTIONS_UNAVAILABLE` | Phase 1–2 | `MUST HAVE` | Edge-case & `INV-014` tests | Correctness |
@@ -54,8 +55,8 @@ To prevent enterprise feature bloat from jeopardizing the achievable 3-minute Ch
 | `FR-013` | `Derived-Guidance` | Tier 3 (Privacy) | Pre-AI & pre-log PII redaction | Phase 1–2 | `MUST HAVE` | Labeled PII leak-scan test | Correctness / Tech Def |
 | `FR-014` | `Derived-Guidance` | Tier 4 (Production) | Role-based unmasked access & logging | Phase 2–3 | `SHOULD HAVE` | RBAC integration test | Software Engineering |
 | `FR-015` | `Proposed-Enhancement` | Tier 2 (MVP for `YUBI-006`) | Declarative policy configuration | Phase 1–2 | `MUST HAVE` | Dynamic policy swap test | Correctness / SE |
-| `FR-016` | `Derived-Guidance` | Tier 2 (MVP) | Immutable policy versioning | Phase 1–2 | `MUST HAVE` | Immutability invariant test | Correctness |
-| `FR-017` | `Proposed-Enhancement` | Tier 2 (MVP) | Policy lifecycle (`DRAFT`..`ARCHIVED`) | Phase 2 | `MUST HAVE` | State-machine tests | Software Engineering |
+| `FR-016` | `Derived-Guidance` | Tier 2 (MVP) | Immutable policy content versioning | Phase 1–2 | `MUST HAVE` | Immutability invariant test | Correctness |
+| `FR-017` | `Proposed-Enhancement` | Tier 2 (MVP) | Auditable policy lifecycle transitions | Phase 2 | `MUST HAVE` | State-machine & audit tests | Software Engineering |
 | `FR-018` | `Proposed-Enhancement` | Tier 4 (Production) | Policy dry-run pre-activation check | Post-MVP | `COULD HAVE` | Dry-run integration test | Software Engineering |
 | `FR-019` | `Derived-Guidance` | Tier 2 (MVP) | Deterministic rule & invariant engine (Track 1) | Phase 2 | `MUST HAVE` | Rule, absence & obfuscation tests | Correctness / Perf |
 | `FR-020` | `Derived-Guidance` | Tier 2 (MVP) | Contextual AI evaluator (Track 2) | Phase 2 | `MUST HAVE` | Eval benchmark & mocks | Correctness |
@@ -63,6 +64,7 @@ To prevent enterprise feature bloat from jeopardizing the achievable 3-minute Ch
 | `FR-022` | `Derived-Guidance` | Tier 3 (Security) | Strict evaluator JSON schema gate | Phase 2 | `MUST HAVE` | Malformed-output tests | Correctness |
 | `FR-023` | `Derived-Guidance` | Tier 2 (MVP) | Multi-turn & tool-vs-speech consistency | Phase 2 | `MUST HAVE` | Multi-turn & action tests | Correctness |
 | `FR-024` | `Derived-Guidance` | Tier 3 (Safety) | Deterministic fallback & fail-closed verdict | Phase 2 | `MUST HAVE` | Provider fault-injection | Correctness / SE |
+| `FR-044` | `Derived-Guidance` | Tier 2 (MVP) | Policy-specific evidence coverage evaluation | Phase 2 | `MUST HAVE` | Policy coverage & `INV-019` tests | Correctness |
 | `FR-025` | `Derived-Guidance` | Tier 2 (MVP) | Independent Severity vs. Confidence scoring | Phase 2 | `MUST HAVE` | Schema & scoring tests | Correctness / Tech Def |
 | `FR-026` | `Derived-Guidance` | Tier 2 (MVP) | Mandatory audit escalation routing | Phase 2 | `MUST HAVE` | Escalation invariant tests | Correctness |
 | `FR-027` | `Derived-Guidance` | Tier 2 (MVP) | Evidence-backed incident creation | Phase 2 | `MUST HAVE` | Evidence & incident tests | Correctness |
@@ -136,7 +138,7 @@ To prevent enterprise feature bloat from jeopardizing the achievable 3-minute Ch
 | `SEC-019` | `Derived-Guidance` | Tier 3 (Security) | Bounded LLM retry & token caps | Phase 2 | `MUST HAVE` | Token-cap stress test | Performance |
 | `SEC-020` | `Derived-Guidance` | Tier 3 (Security) | Hidden system prompt protection | Phase 2 | `MUST HAVE` | Response leakage test | Software Engineering |
 
-### D. Safety Invariants (`INV-001`..`INV-018`)
+### D. Safety Invariants (`INV-001`..`INV-019`)
 
 | ID | Origin | Governance Tier | Summary | Impl. Phase | Priority | Testing Method | Eval Category |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -149,7 +151,7 @@ To prevent enterprise feature bloat from jeopardizing the achievable 3-minute Ch
 | `INV-007` | `Derived-Guidance` (`YUBI-005`) | Tier 3 (Security) | Layered prompt-injection defense (delimiters + Track 1 + no tools) | Phase 2 | `MUST HAVE` | `TEST-004`, `TEST-006` | Correctness |
 | `INV-008` | `Derived-Guidance` (`YUBI-005`) | Tier 3 (Security) | LLM output strictly schema-validated | Phase 2 | `MUST HAVE` | `TEST-004` | Correctness |
 | `INV-009` | `Derived-Guidance` (`YUBI-005`) | Tier 3 (Safety) | Failed/incomplete eval never marked `NO_VIOLATION_DETECTED` | Phase 2 | `MUST HAVE` | `TEST-004` | Correctness |
-| `INV-010` | `Derived-Guidance` (`YUBI-005`) | Tier 3 (Safety) | AI outage retains status & applies deterministic fallback/review | Phase 2 | `MUST HAVE` | `TEST-004`, `TEST-009` | Correctness / SE |
+| `INV-010` | `Derived-Guidance` (`YUBI-005`) | Tier 3 (Safety) | AI outage retains status & applies deterministic fallback/review | Phase 2 | `MUST HAVE` | `TEST-004`, `TEST-009b` | Correctness / SE |
 | `INV-011` | `Derived-Guidance` (`YUBI-005`) | Tier 3 (Safety) | Critical deterministic checks never bypassed by AI | Phase 2 | `MUST HAVE` | `TEST-004` | Correctness |
 | `INV-012` | `Derived-Guidance` (`YUBI-005`) | Tier 2/3 (MVP) | Policy changes & review actions auditable | Phase 1–2 | `MUST HAVE` | `TEST-004` | Correctness / Tech Def |
 | `INV-013` | `Derived-Guidance` (`YUBI-005`) | Tier 3 (Security) | Evaluators lack unauthorized external action rights | Phase 2 | `MUST HAVE` | `TEST-004`, `TEST-007` | Correctness |
@@ -158,6 +160,7 @@ To prevent enterprise feature bloat from jeopardizing the achievable 3-minute Ch
 | `INV-016` | `Derived-Guidance` (`REF-010`) | Tier 3 (Security) | App-level append-only audit in MVP (+ Tier B hash-chain option) | Phase 1–2 | `MUST HAVE` | `TEST-004`, `TEST-007` | Correctness |
 | `INV-017` | `Proposed-Enhancement` | Tier 4 (Conditional) | Replay never overwrites `LIVE` audits *(conditional on replay)* | Phase 3 / Post-MVP | `SHOULD HAVE` | Conditional replay test | Software Engineering |
 | `INV-018` | `Derived-Guidance` (`REF-014`) | Tier 2/3 (MVP) | Uncalibrated AI scores never framed as probabilities | Phase 2 | `MUST HAVE` | `TEST-004`, `TEST-011` | Technical Defence |
+| `INV-019` | `Derived-Guidance` (`FR-044`) | Tier 2/3 (MVP) | Action/multi-source policies never cleared on missing evidence; transcript-only remain evaluable | Phase 2 | `MUST HAVE` | `TEST-004`, `TEST-005` | Correctness |
 
 ### E. Testing & Evaluation Requirements (`TEST-001`..`TEST-020`)
 
@@ -171,7 +174,8 @@ To prevent enterprise feature bloat from jeopardizing the achievable 3-minute Ch
 | `TEST-006` | `Yubi-Explicit` + `REF-015` | Tier 1 (Yubi) | Adversarial suite (injection/obfuscation/multi-turn) | Phase 2–3 | `MUST HAVE` | Correctness |
 | `TEST-007` | `Derived-Guidance` | Tier 3 (Security) | Security tests (BOLA, RBAC, labeled PII scan, SCA threshold) | Phase 2–3 | `MUST HAVE` | Software Engineering |
 | `TEST-008` | `Derived-Guidance` | Tier 2 (MVP) | Single-node P50/P95/P99 latency benchmark | Phase 3 | `MUST HAVE` | Performance |
-| `TEST-009` | `Derived-Guidance` | Tier 4 (Production) | 100k/day, 6–12/s stress, 25/s burst & fault-load tests | Phase 3 | `SHOULD HAVE` | Performance |
+| `TEST-009a` | `Derived-Guidance` (`YUBI-001`) | Tier 1/2 (MVP) | Bounded reproducible 100k/day equivalent sustained capacity check | Phase 2–3 | `MUST HAVE` | Performance |
+| `TEST-009b` | `Derived-Guidance` | Tier 4 (Production) | 5×–10× stress, 25/s burst & extended fault tests | Phase 3 | `SHOULD HAVE` | Performance |
 | `TEST-010` | `Derived-Guidance` | Tier 4 (Production) | Golden regression suite on PR/policy updates | Phase 2–3 | `SHOULD HAVE` | Software Engineering |
 | `TEST-011` | `Derived-Guidance` | Tier 2 (MVP) | AI judge confusion matrix & bias checks | Phase 2–3 | `MUST HAVE` | Correctness / Tech Def |
 | `TEST-012` | `Derived-Guidance` | Tier 2 (MVP) | Precision measurement per category | Phase 2–3 | `MUST HAVE` | Correctness |
@@ -181,7 +185,7 @@ To prevent enterprise feature bloat from jeopardizing the achievable 3-minute Ch
 | `TEST-016` | `Derived-Guidance` | Tier 2 (MVP) | Evidence completeness rate (target 100%) | Phase 2–3 | `MUST HAVE` | Correctness |
 | `TEST-017` | `Derived-Guidance` | Tier 2 (MVP) | Audit coverage & evaluation failure rate | Phase 2–3 | `MUST HAVE` | Correctness / SE |
 | `TEST-018` | `Derived-Guidance` | Tier 2 (MVP) | Latency percentiles, throughput, queue lag, cost & retry rate | Phase 3 | `MUST HAVE` | Performance |
-| `TEST-019` | `Yubi-Explicit` | Tier 1 (Yubi) | Strict Dev / Calibration / Held-Out Unseen split | Phase 2–3 | `MUST HAVE` | Correctness / Tech Def |
+| `TEST-019` | `Derived-Guidance` (`YUBI-006`/`007`) | Tier 2 (MVP) | Recommended 4-way Dev / Calibration / Held-Out / Adversarial split | Phase 2–3 | `MUST HAVE` | Correctness / Tech Def |
 | `TEST-020` | `Derived-Guidance` | Tier 4 (Production) | Continuous adversarial dataset expansion | Phase 3 / Post-MVP | `SHOULD HAVE` | Technical Defence |
 
 ---
@@ -190,11 +194,11 @@ To prevent enterprise feature bloat from jeopardizing the achievable 3-minute Ch
 
 | Group | Total | `MUST HAVE` | `SHOULD HAVE` | `COULD HAVE` | `DEFERRED` (Scope Tier C/D) |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| Functional (`FR-001`..`FR-042`) | 42 | 31 | 7 | 4 | 0 *(4 future modalities in `01-scope`)* |
+| Functional (`FR-001`..`FR-044`) | 44 | 33 | 7 | 4 | 0 *(4 future modalities in `01-scope`)* |
 | Non-Functional (`NFR-001`..`NFR-024`) | 24 | 18 | 5 | 1 | 0 |
 | Security & Privacy (`SEC-001`..`SEC-020`) | 20 | 16 | 3 | 1 | 0 |
-| Safety Invariants (`INV-001`..`INV-018`) | 18 | 17 | 1 | 0 | 0 |
-| Testing & Eval (`TEST-001`..`TEST-020`) | 20 | 17 | 3 | 0 | 0 |
-| **Core Tracked Requirements Total** | **124** | **99** | **19** | **6** | **4** *(Scope Tier C modalities)* |
+| Safety Invariants (`INV-001`..`INV-019`) | 19 | 18 | 1 | 0 | 0 |
+| Testing & Eval (`TEST-001`..`TEST-020`, `TEST-009a`/`b`) | 21 | 18 | 3 | 0 | 0 |
+| **Core Tracked Requirements Total** | **128** | **103** | **19** | **6** | **4** *(Scope Tier C modalities)* |
 
-*(Additionally tracked: 12 `YUBI-*` mandates, 20 `CAP-*` capabilities, 9 `UJ-*` journeys, 18 `RISK-*` risks, 20 `ASM-*` assumptions, 18 `OQ-*` open questions, 22 `REF-*` research entries (`REF-001`..`REF-017` including split sub-entries), and 2 `DOC-INC-*` inconsistencies.)*
+*(Additionally tracked: 12 `YUBI-*` mandates, 20 `CAP-*` capabilities, 9 `UJ-*` journeys, 19 `RISK-*` risks, 20 `ASM-*` assumptions, 19 `OQ-*` open questions, 22 `REF-*` research entries (`REF-001`..`REF-017` including split sub-entries), and 2 `DOC-INC-*` inconsistencies.)*

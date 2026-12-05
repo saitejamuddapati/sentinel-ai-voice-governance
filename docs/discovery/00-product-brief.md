@@ -3,8 +3,8 @@
 - **Project:** SENTINEL (`sentinel-ai-voice-governance`)
 - **Full Name:** Intelligent AI Voice Agent Safety, Compliance and Continuous Auditing Platform
 - **Challenge:** Yubi Engineering Campus Challenge — Problem Statement 4 (AI Voice Agent Safety & Invariant Verification)
-- **Phase:** Phase 0.1 – Requirements Discovery & Remediation Baseline
-- **Status:** Remediated Baseline (Pre-Architecture / Pre-Implementation)
+- **Phase:** Phase 0.2 – Final Requirements Consistency Baseline
+- **Status:** Finalized Phase 0 Baseline (Pre-Architecture / Pre-Implementation)
 
 ---
 
@@ -74,15 +74,17 @@ Every requirement, constraint, and assumption is explicitly tagged with its orig
 flowchart LR
     VA["Upstream Voice Agent / CI Pipeline<br/>(Transcripts + Metadata + Agent Actions)"] -->|"REST / Batch Ingestion<br/>(Idempotent, Tenant-Scoped)"| ING["Ingestion & Normalization Layer"]
     ING -->|"Turn Ordering +<br/>Coverage / Completeness Check"| PII["Sensitive Data Protection<br/>(PII Detection & Redaction)"]
-    PII -->|"Redacted Canonical<br/>Conversation Record"| DET["Hybrid Safety Verification Engine"]
-    POL["Versioned Policy Registry"] --> DET
-    DET -->|"Track 1: Deterministic Invariants<br/>& Tool Authorization Checks"| AGG["Verdict, Evidence Binding &<br/>Severity/Confidence Classifier"]
+    PII -->|"Redacted Canonical<br/>Record + Integrity Hashes"| STORE["Canonical Retained Store<br/>(Call, Turns, Available Actions)"]
+    STORE --> DET["Hybrid Safety Verification Engine"]
+    POL["Versioned Policy Registry<br/>(Immutable Policy Content)"] --> DET
+    DET -->|"Track 1: Deterministic Invariants<br/>& Tool Authorization Checks"| AGG["Policy Coverage, Verdict,<br/>Evidence & Risk Classifier"]
     DET -->|"Track 2: Contextual AI Evaluator<br/>(Untrusted Data Isolation + Schema Gate)"| AGG
     AGG -->|"Violations / Escalations /<br/>Evaluator Failures"| INC["Incident & Human Review Queue"]
-    AGG -->|"Immutable Event Record"| AUD["Append-Only Audit Trail"]
+    AGG -->|"Immutable Outcome Record"| AUD["Append-Only Audit Trail"]
     INC -->|"Reviewer Decisions"| AUD
-    POL -->|"Updated Policy Version"| REP["Non-Destructive Historical Replay"]
-    AUD --> REP
+    STORE -->|"Retained Canonical Records<br/>(LIVE Evaluations Untouched)"| REP["Non-Destructive Historical Replay<br/>(Tier B / Should-Have)"]
+    POL -->|"Selected Immutable PolicyVersion"| REP
+    REP -->|"Replay Verdict & Outcome"| AUD
     DET --> OBS["OpenTelemetry Observability<br/>(Traces, Metrics, Scrubbed Logs)"]
 ```
 

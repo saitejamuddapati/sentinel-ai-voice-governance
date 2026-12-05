@@ -26,6 +26,7 @@
 | **OQ-016** | Are multiple languages (e.g., Hindi, Hinglish, regional Indian languages) expected? | **High** | Impacts tokenizer, PII detection, and semantic evaluation (`YuVoice` lists multi-language features). | `ASM-011` | **No** | Yubi engineering clarification. |
 | **OQ-017** | What is the expected data retention period and applicable regulatory jurisdiction? | **Medium** | Governs retention purge and statutory compliance obligations. | `ASM-017` | **No** | Yubi legal/compliance clarification. |
 | **OQ-018** | Are integration credentials, sandbox APIs, or YuVoice/YuCI webhook schemas available? | **Medium** | Determines native connector scope vs. generic adapter. | `ASM-004` | **No** | Yubi coordinators. |
+| **OQ-019** | Do upstream voice platforms emit cryptographically signed or tamper-evident `AgentAction` and `authorization_context` events, or only unverified JSON logs? | **High** | Determines whether tool-authorization provenance can be verified cryptographically (`UPSTREAM_SIGNED_VERIFIED`) vs. recorded as `AUTHENTICATED_CHANNEL_UNSIGNED` / `UPSTREAM_ASSERTED` (`FR-043`). | `ASM-003`: Support optional `event_signature`; never claim cryptographic verification unless verified upstream. | **No** | Yubi engineering / sample schema review. |
 
 ---
 

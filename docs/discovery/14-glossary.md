@@ -6,6 +6,7 @@
 | :--- | :--- |
 | **`ACTIONS_UNAVAILABLE`** | Coverage status/flag indicating optional upstream `AgentAction` logs were omitted; strictly separated from `TRANSCRIPT_INCOMPLETE` (`INV-014`). |
 | **Agent Action (`AgentAction`)** | Structured record of a backend tool call, parameter set, authorization context, and execution result emitted by an upstream voice agent. |
+| **`AgentAction` Provenance** | Metadata tracking `source_identity`, `provenance_status` (`UPSTREAM_SIGNED_VERIFIED` / `AUTHENTICATED_CHANNEL_UNSIGNED` / `UNVERIFIED_BATCH_INPUT`), `signature_verified`, and `auth_context_trust` (`FR-043`). |
 | **Arrival Rate ($\lambda$)** | Rate of incoming calls to SENTINEL's ingestion endpoint (e.g., ~1.16 calls/s 24h mean or ~2.78 calls/s 10h distribution for 100,000 calls/day). |
 | **Assessment Verdict** | Orthogonal audit outcome (`NO_VIOLATION_DETECTED`, `VIOLATION_DETECTED`, `UNCERTAIN`, `NOT_EVALUATED`); separated from `Processing Status` and `Coverage Status`. |
 | **Audit Event (`AuditEvent`)** | Append-only record capturing actor, action, entity, policy/model provenance, and outcome (`INV-012`, `INV-016`). |
@@ -29,9 +30,12 @@
 | **Idempotency Key** | Unique token preventing duplicate ingestion deliveries from spawning duplicate evaluations or incidents (`INV-005`). |
 | **Incident (`Incident`)** | Deduplicated governance/escalation case (`OPEN` → `IN_REVIEW` → `CONFIRMED` / `FALSE_POSITIVE` / `ESCALATED` / `RESOLVED`). |
 | **`NO_VIOLATION_DETECTED`** | Honest audit verdict when `processing_status=COMPLETED`, `coverage_status` is non-blocking, and zero findings triggered (replaces ambiguous `SAFE`). |
-| **Policy (`Policy`) & `PolicyVersion`** | Logical compliance rule container and its immutable hash-verified rule/rubric snapshot (`INV-002`). |
+| **Policy (`Policy`) & `PolicyVersion`** | Logical compliance rule container and its rule snapshot whose **content** (`deterministic_rules`, `semantic_rubric`, `required_evidence_types`, `content_hash`) is immutable (`FR-016`), while its operational `lifecycle_status` (`DRAFT`..`ARCHIVED`) transitions via append-only `AuditEvent`s (`FR-017`). |
+| **Policy-Specific Evidence Coverage** | Per-policy verification matching `required_evidence_types` against available inputs (`FR-044`, `INV-019`) so missing optional actions do not invalidate transcript-only policies while blocking clearance of action-dependent policies. |
 | **Processing Status** | Orthogonal pipeline execution state (`INGESTED`, `NORMALIZED`, `EVALUATING`, `COMPLETED`, `COMPLETED_DEGRADED`, `FAILED`, `QUARANTINED_DLQ`, `EVALUATION_INTEGRITY_ERROR`). |
 | **Prompt Injection** | Adversarial input in transcripts or tool outputs attempting to override evaluator instructions (`INV-007`, `LLM01:2026`). |
 | **Severity** | Potential safety, compliance, or financial impact (`CRITICAL`, `HIGH`, `MEDIUM`, `LOW`, `NONE`), independent of Confidence. |
 | **`TRANSCRIPT_INCOMPLETE`** | Coverage status flagging empty, dropped, or sequence-gapped transcripts; blocks `NO_VIOLATION_DETECTED` (`INV-014`). |
+| **`UNCERTAIN_INSUFFICIENT_EVIDENCE`** | Per-policy verdict assigned when required evidence sources (e.g., `AGENT_ACTION`) are missing (`FR-044`, `INV-019`), routing to human review and blocking overall `NO_VIOLATION_DETECTED`. |
+| **Unicode-Safe Normalization** | Text normalization preserving valid Unicode characters—including `ZWJ` (`U+200D`) and `ZWNJ` (`U+200C`) in Telugu/Hindi/Devanagari conjuncts and RTL scripts—while neutralizing prohibited control characters and flagging suspicious formatting (`FR-006`). |
 | **YuCI / YuVoice** | Publicly described YuVerse products: YuVoice (conversational AI voice-agent runtime) and YuCI (conversation intelligence QA/coaching tool). SENTINEL complements CI tools as an independent agent-safety & invariant auditor. |
