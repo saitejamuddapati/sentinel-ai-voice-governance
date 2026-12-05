@@ -23,7 +23,7 @@ flowchart LR
 ## FLOW 1: New Conversation Ingestion (Pre-Redaction Ed25519 Verify + Fail-Closed Approach A)
 - **Trigger:** Upstream platform calls `POST /api/v1/calls/ingest` with valid API key.
 - **Input:** Call metadata, raw turns, optional `agent_actions` (with optional Ed25519 `event_signature`), `Idempotency-Key` header (and/or body `idempotency_key`).
-- **Steps & Components:** `IdentityAccess` verifies API key & extracts `tenant_id`, `source_auth_mode`, and `source_identity` → `SchemaValidator` checks 500-turn/1MB limit, JSON nesting depth/key caps, and `Idempotency-Key` header/body consistency → **Pre-redaction Ed25519 verifier (`COR-009`)** extracts raw `AgentAction` in memory, validates `canonical_payload_version == "1.0"`, constructs RFC 8785 (JCS) canonical payload bytes (excluding `event_signature`), verifies signature against `tenant_signing_keys` (`WHERE tenant_id = :t AND key_id = :k`), and assigns server-derived provenance (`integrity_status`, `signature_key_id`, `signature_algorithm`, `canonical_payload_version`, `signature_verified_at`, `auth_context_trust`) → **In-memory keyed-HMAC + fail-closed redaction pipeline (`COR-008`, `COR-010`)** computes `payload_hmac`, `raw_content_hmac`, Unicode-safe NFC normalization + `normalized_content_hmac`, runs `PiiDetectorPort` across ALL turns, call metadata, `arguments`, `authorization_context` (typed allowlist + redaction), and `action_result` (typed allowlist + redaction), computes `redacted_content_sha256`, and **discards raw payload + raw `event_signature`** → `IngestionService` checks `(tenant_id, idempotency_key)` absent, inserts `IngestionEvent(ACCEPTED)`, `Call(INGESTED)`, `ConversationTurn`s (`redacted_content` only), `AgentAction`s (`redacted_arguments`, `redacted_authorization_context`, `redacted_action_result`, persisted provenance metadata), `OutboxEvent(PENDING)`, and scrubbed `AuditEvent(CALL_INGESTED)` inside one ACID transaction → returns `202 Accepted` (**without** `raw_content_sha256`).
+- **Steps & Components:** `IdentityAccess` verifies API key & extracts `tenant_id`, `source_auth_mode`, and `source_identity`; resolves `VoiceAgent` → `SchemaValidator` checks 500-turn/1MB limit, JSON nesting depth/key caps, and `Idempotency-Key` consistency → **Idempotency & HMAC Keyring Check (`COR-016`)** verifies any existing `ingestion_events` row using `row.hash_key_id` across `ACTIVE`/`VERIFY_ONLY` keyring keys (`422`/`500` fail-closed if retired/unavailable) → **Context-Bound Pre-Redaction Ed25519 Verifier (`COR-009`, `COR-014`)** extracts raw `AgentAction` in memory, validates `canonical_payload_version == "1.0"`, constructs RFC 8785 (JCS) canonical bytes binding `tenant_id + voice_agent_id/external_agent_key + external_call_id + event_nonce + raw action`, queries `tenant_signing_keys` (`tenant_id` AND `(voice_agent_id IS NULL OR voice_agent_id = :va)` AND active validity window), verifies signature & checks cross-call nonce/action replay (`SIGNATURE_REPLAY_DETECTED`), and sets provenance (`integrity_status`, `signature_key_id`, `signature_algorithm`, `canonical_payload_version`, `event_nonce`, `signature_verified_at`, `auth_context_trust`) → **Post-Verify Identifier & Fail-Closed Approach A Redactor (`COR-008`, `COR-015`, `COR-016`)** discards raw `event_signature`, computes transient in-memory `raw_content_sha256` + versioned keyed HMACs (`payload_hmac`, `raw_content_hmac`, `normalized_content_hmac` with `ACTIVE` `hash_key_id`), scans/tokenizes untrusted IDs (`external_call_id`, `external_turn_id`, `external_action_id`), checks `tool_name` catalog, normalizes NFC, runs `PiiDetectorPort` across turns, metadata, `arguments`, `authorization_context`, and `action_result`, computes `redacted_content_sha256`, and discards raw payload → `IngestionService` inserts `IngestionEvent(ACCEPTED)`, `Call(INGESTED)`, redacted `ConversationTurn`s, redacted `AgentAction`s, `OutboxEvent(PENDING)`, and scrubbed `AuditEvent(CALL_INGESTED)` inside one ACID tx → returns `202 Accepted` (omitting pre-redaction hashes).
 - **State Transition:** `Call.processing_status`: `None` → `INGESTED` (raw text and raw `event_signature` discarded from memory after tx; if redaction fails or times out, tx aborts fail-closed with zero raw persistence).
 - **Errors:** `401` (invalid auth), `403` (missing scope), `413` (>500 turns/1MB), `422` (schema, depth cap, or `Idempotency-Key` mismatch), `500` (fail-closed `REDACTION_PIPELINE_FAILURE`).
 - **Audit Events:** `CALL_INGESTED`.
@@ -39,10 +39,10 @@ sequenceDiagram
     Up->>Auth: POST /api/v1/calls/ingest (API Key + Idempotency-Key)
     Auth-->>Ing: Verified tenant_id + source_auth_mode + source_identity
     Ing->>Ing: Validate schema, 500-turn/1MB/depth caps & Idempotency-Key
-    Ing->>Sig: Raw AgentActions + event_signature (BEFORE redaction)
-    Sig->>DB: Lookup tenant_signing_keys WHERE tenant_id AND key_id (Ed25519)
-    Sig-->>Ing: integrity_status, sig metadata, auth_context_trust (discard raw event_signature)
-    Ing->>Red: Keyed HMACs (payload/raw/norm) -> Unicode NFC -> Fail-closed PII redact ALL fields
+    Ing->>Sig: Raw AgentActions + enclosing (tenant_id, voice_agent_id, external_call_id) + event_signature
+    Sig->>DB: Lookup scoped tenant_signing_keys + check cross-call event_nonce replay
+    Sig-->>Ing: integrity_status (incl. SIGNATURE_REPLAY_DETECTED), sig metadata (discard raw event_signature)
+    Ing->>Red: Transient raw SHA-256 -> Keyed HMACs (ACTIVE hash_key_id) -> Tokenize external IDs -> Fail-closed PII redact ALL fields
     Red-->>Ing: redacted_content/metadata/arguments/auth_context/action_result (or fail-closed abort)
     Ing->>DB: BEGIN TX: Insert IngestionEvent(payload_hmac), Call, Redacted Turns/Actions, OutboxEvent, AuditEvent
     DB-->>Ing: COMMIT OK (zero raw PII or raw event_signature persisted)
@@ -51,12 +51,12 @@ sequenceDiagram
 
 ---
 
-## FLOW 2: Duplicate Conversation Ingestion
+## FLOW 2: Duplicate Conversation Ingestion (With HMAC Keyring Rotation Support)
 - **Trigger:** Network retry resends `POST /api/v1/calls/ingest` with existing `(tenant_id, idempotency_key)`.
-- **Input:** Same `idempotency_key` + internal keyed `payload_hmac`.
-- **Steps & Components:** `IngestionService` computes keyed `payload_hmac` in memory, queries `ingestion_events` by `(tenant_id, idempotency_key)`. If `payload_hmac` matches, records `AuditEvent(INGESTION_DUPLICATE_SUPPRESSED)` and returns `200`/`202` with existing `call_id` and `ingestion_id` (without returning raw hashes). If `payload_hmac` differs, returns `409 Conflict`.
-- **State Transition:** No new `Call`, `Evaluation`, `OutboxEvent`, or `Incident` created (`INV-005`).
-- **Audit Events:** `INGESTION_DUPLICATE_SUPPRESSED` (or `INGESTION_IDEMPOTENCY_CONFLICT` on `409`).
+- **Input:** Same `idempotency_key` + raw payload verified via stored `row.hash_key_id`.
+- **Steps & Components:** `IngestionService` queries `ingestion_events` by `(tenant_id, idempotency_key)`, reads `row.hash_key_id`, looks up the key in the versioned HMAC keyring (`ACTIVE` or `VERIFY_ONLY`), computes `payload_hmac` under `row.hash_key_id` (`422`/`500` fail-closed if retired/unavailable), and compares constant-time. If equal, records `AuditEvent(INGESTION_DUPLICATE_SUPPRESSED)` and returns `200`/`202` with existing `call_id` and `ingestion_id`. If digest differs, returns `409 Conflict`.
+- **State Transition:** No new `Call`, `Evaluation`, `OutboxEvent`, `AgentAction`, or `Incident` created (`INV-005`, zero false replay alarm on legitimate retry).
+- **Audit Events:** `INGESTION_DUPLICATE_SUPPRESSED` (or `INGESTION_IDEMPOTENCY_CONFLICT` / `HMAC_KEY_MISSING_FOR_RETRY`).
 
 ```mermaid
 sequenceDiagram
@@ -64,10 +64,11 @@ sequenceDiagram
     participant Ing as Ingestion Service
     participant DB as PostgreSQL
     Up->>Ing: POST /api/v1/calls/ingest (same idempotency_key)
-    Ing->>Ing: Compute keyed payload_hmac in memory
-    Ing->>DB: Lookup (tenant_id, idempotency_key)
-    alt payload_hmac matches
-        DB-->>Ing: Existing ingestion_id + call_id
+    Ing->>DB: Lookup (tenant_id, idempotency_key) -> read stored payload_hmac & hash_key_id
+    Ing->>Ing: Resolve keyring[hash_key_id] (ACTIVE / VERIFY_ONLY) & compute payload_hmac
+    alt Key missing / retired
+        Ing-->>Up: 422 / 500 Fail-Closed (HASH_KEY_UNAVAILABLE) + AuditEvent
+    else payload_hmac matches
         Ing->>DB: Append AuditEvent(INGESTION_DUPLICATE_SUPPRESSED)
         Ing-->>Up: 200 OK (existing call_id, duplicate=true)
     else payload_hmac differs
@@ -149,7 +150,7 @@ sequenceDiagram
 ## FLOW 6: Policy-Specific Evidence Verification
 - **Trigger:** Track 1 & Track 2 produce candidate `Finding`s.
 - **Input:** Candidate `Finding`s, canonical redacted turns/actions, checked coverage ranges.
-- **Steps & Components:** `EvidenceVerifier` validates every finding (`INV-003`): `UTTERANCE_SPAN` (checks `turn_id` exists & excerpt matches redacted text), `ACTION_RECORD` (checks `action_id` exists), `COVERAGE_CHECK` (verifies `checked_turn_range` & `checked_speaker_role` for absence-based findings). Any Track 2 finding with fabricated/non-matching citation is rejected; rejection escalates evaluation (`FAILED` / `NOT_EVALUATED`).
+- **Steps & Components:** `EvidenceVerifier` validates every finding (`INV-003`, `COR-013`): `UTTERANCE_SPAN` (verifies `turn_id` exists & `redacted_excerpt` matches `redacted_content[char_start:char_end]`), `ACTION_RECORD` (verifies `action_id` exists & replaces/verifies `action_summary` from canonical `agent_actions`), and `COVERAGE_CHECK` (independently verifies `checked_turn_range`, `checked_speaker_role`, and attaches/verifies authoritative backend `check_summary`; LLM never independently certifies coverage). Any Track 2 finding with fabricated or unverified citation fails verification and escalates evaluation (`FAILED` / `NOT_EVALUATED`).
 - **State Transition:** Validated `Finding` + `EvidenceReference` persisted; fabricated citations blocked.
 - **Audit Events:** `EVIDENCE_VERIFICATION_FAILED` if hallucinated citation rejected.
 

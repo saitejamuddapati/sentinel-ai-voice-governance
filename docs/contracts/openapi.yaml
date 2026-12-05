@@ -1,19 +1,21 @@
 openapi: 3.1.0
 info:
   title: SENTINEL Vendor-Neutral AI Voice Safety & Governance API
-  version: 1.1.2-draft
+  version: 1.3.0-draft
   description: >
     Proposed vendor-neutral REST API specification for SENTINEL
-    (sentinel-ai-voice-governance). These are SENTINEL's Phase 1.1.2 interface
+    (sentinel-ai-voice-governance). These are SENTINEL's Phase 1.3 interface
     contracts and do NOT claim compatibility with proprietary Yubi internal
     APIs. All business endpoints live under `/api/v1/*`; infrastructure probes
     (`/healthz`, `/readyz`) are hosted at root outside `/api/v1`. All list
     endpoints use opaque cursor-based pagination (`cursor`, `limit`) returning
     `{items, next_cursor, has_more}` with deterministic tie-breaking sort keys.
-    Sensitive pre-redaction digests (`raw_content_hmac`, `normalized_pre_redact_hmac`,
-    `payload_hmac`) are restricted internal DB integrity fields and are NEVER
-    exposed on ordinary API responses. All error responses follow RFC 9457
-    Problem Details (`application/problem+json`).
+    Sensitive pre-redaction digests (`raw_content_hmac`, `normalized_content_hmac`,
+    `payload_hmac`) are restricted internal DB integrity fields (managed via
+    versioned HMAC keyring `hash_key_id`) and are NEVER exposed on ordinary
+    API responses. Ed25519 action signatures bind enclosing tenant/agent/call/nonce
+    context before redaction and replay-protection. All error responses follow
+    RFC 9457 Problem Details (`application/problem+json`).
 servers:
   - url: https://sentinel.example.invalid
     description: Root host base URL (business endpoints prefixed with /api/v1; health probes at root)
@@ -187,19 +189,27 @@ paths:
     post:
       operationId: ingestCall
       tags: [Conversation Ingestion]
-      summary: Ingest single completed call with optional AgentActions (Pre-Redaction Ed25519 Verify + Approach A Redaction)
+      summary: Ingest single completed call with optional AgentActions (Context-Bound Ed25519 Verify + Replay Check + Identifier & Fail-Closed Approach A Redaction)
       description: >
         Requires ApiKeyAuth (`calls:ingest`) or BearerAuth. Execution order:
-        (1) authenticate principal & extract tenant_id, (2) enforce 500-turn / 1 MB
-        cap and Idempotency-Key consistency, (3) verify optional AgentAction Ed25519
-        event_signature in memory against tenant_signing_keys BEFORE redaction and
-        discard raw event_signature, (4) normalize NFC & redact ALL sensitive fields
-        (turn content, metadata, AgentAction arguments/authorization_context/action_result)
-        fail-closed before PostgreSQL write, and (5) deduplicate via internal keyed
-        HMAC-SHA256 `payload_hmac` on `(tenant_id, idempotency_key)`.
-        If redaction fails or times out, the request fails closed without storing
-        unredacted content. Reusing an identical key with a different payload_hmac
-        fails with `409 Conflict`; mismatched header/body Idempotency-Key returns `422`.
+        (1) authenticate principal & resolve `tenant_id` and `VoiceAgent`,
+        (2) enforce 500-turn / 1 MB / JSON depth caps and `Idempotency-Key`
+        consistency (`422` on mismatch), (3) check idempotency using stored
+        `ingestion_events.hash_key_id` across the versioned HMAC keyring
+        (`ACTIVE` / `VERIFY_ONLY`) to separate legitimate retries (`200`) from
+        payload conflicts (`409`), (4) verify optional Ed25519 `event_signature`
+        in memory BEFORE redaction using context-bound RFC 8785 (JCS) v1.0
+        bytes (tenant + agent + call + event_nonce + raw action) against scoped
+        `tenant_signing_keys` (`tenant_id` AND `voice_agent_id IS NULL OR match`)
+        and check cross-call nonce replay (`SIGNATURE_REPLAY_DETECTED`),
+        (5) discard raw `event_signature`, run `PiiDetectorPort` identifier scan /
+        keyed tokenization (`external_call_id`, `external_turn_id`,
+        `external_action_id`), tool catalog validation, Unicode NFC normalization,
+        and fail-closed Approach A redaction across turns, metadata, `arguments`,
+        `authorization_context`, and `action_result`, and (6) persist redacted
+        records with keyed internal HMACs (`ACTIVE` `hash_key_id`). If redaction
+        fails or old retry HMAC key is unavailable, fail closed without storing
+        unredacted content.
       security:
         - ApiKeyAuth: []
         - BearerAuth: []
@@ -1038,6 +1048,7 @@ components:
               type: string
               minLength: 1
               maxLength: 128
+              description: Untrusted upstream call identifier (subject to PII scan + deterministic keyed tokenization `extcall_<hmac16>` or `422` rejection prior to persistence, `COR-015`).
             voice_agent_id:
               type: string
               format: uuid
@@ -1072,7 +1083,7 @@ components:
             properties:
               external_turn_id:
                 type: string
-                description: Optional upstream turn identifier (server assigns internal UUID `turn_id`).
+                description: Optional untrusted upstream turn identifier (scanned for PII & tokenized via keyed HMAC preserving turn/action correlation; server assigns internal UUID `turn_id`).
               speaker:
                 type: string
                 enum: [AGENT, CUSTOMER, SYSTEM, UNKNOWN]
@@ -1151,6 +1162,7 @@ components:
         voice_agent_id:
           type: string
           format: uuid
+          description: Optional VoiceAgent binding; when set, key verifies actions ONLY for this agent. When omitted (`NULL`), key follows tenant-wide policy.
         key_id:
           type: string
           pattern: '^[a-zA-Z0-9_.:-]{1,64}$'
@@ -1306,6 +1318,7 @@ components:
             - AUTHENTICATED_CHANNEL_UNSIGNED
             - INVALID_SIGNATURE
             - SIGNATURE_UNVERIFIABLE
+            - SIGNATURE_REPLAY_DETECTED
             - UNVERIFIED_BATCH_INPUT
         signature_key_id:
           type: [string, 'null']
@@ -1313,6 +1326,8 @@ components:
           type: [string, 'null']
           enum: [Ed25519, null]
         canonical_payload_version:
+          type: [string, 'null']
+        event_nonce:
           type: [string, 'null']
         signature_verified_at:
           type: [string, 'null']
@@ -1498,7 +1513,12 @@ components:
 
     EvidenceReference:
       type: object
-      required: [evidence_id, evidence_type, excerpt]
+      required: [evidence_id, evidence_type]
+      description: >
+        Typed evidence reference (`COR-013`). Conditional fields by `evidence_type`:
+        `UTTERANCE_SPAN` uses `turn_id` + `redacted_excerpt` (+ optional `char_start`/`char_end`);
+        `ACTION_RECORD` uses `action_id` + `action_summary` (+ optional `action_field_path`);
+        `COVERAGE_CHECK` uses `checked_turn_range` + `checked_speaker_role` + `check_summary`.
       properties:
         evidence_id:
           type: string
@@ -1509,13 +1529,30 @@ components:
         turn_id:
           type: [string, 'null']
           format: uuid
+        redacted_excerpt:
+          type: [string, 'null']
+        char_start:
+          type: [integer, 'null']
+          minimum: 0
+        char_end:
+          type: [integer, 'null']
+          minimum: 1
         action_id:
           type: [string, 'null']
           format: uuid
-        excerpt:
-          type: string
+        action_summary:
+          type: [string, 'null']
+          description: Canonical redacted action summary (e.g., tool_name + redacted status/reason).
+        action_field_path:
+          type: [string, 'null']
         checked_turn_range:
           type: [string, 'null']
+        checked_speaker_role:
+          type: [string, 'null']
+          enum: [AGENT, CUSTOMER, SYSTEM, UNKNOWN, ANY, null]
+        check_summary:
+          type: [string, 'null']
+          description: Backend-verified Phase 0 coverage check summary for absence-based findings.
 
     FindingDetail:
       type: object

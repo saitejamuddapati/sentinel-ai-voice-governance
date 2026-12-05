@@ -77,17 +77,18 @@ flowchart TB
 
 ---
 
-## 3. Workstream G – Track 2 Contextual AI Evaluation Design (`Schema v1.1`, `COR-011`)
+## 3. Workstream G – Track 2 Contextual AI Evaluation Design (`Schema v1.2`, `COR-011`, `COR-013`, `COR-017`)
 
 1. **Strict Sandbox Boundaries:** Track 2 receives **only** redacted canonical turns (`redacted_content`), redacted action summaries (`redacted_arguments`, `redacted_authorization_context`, `redacted_action_result`), and `semantic_criteria` (`rubric`). It possesses **zero** tools, **zero** policy-write rights, and **zero** external account permissions (`INV-013`). **Track 2 provides candidate per-policy results only—it never decides the final call-level verdict.**
-2. **Per-Policy Structured Output (`evaluation-output-schema.json` v1.1):**
-   - **JSON Schema Enforced Rules:** `schema_version: "1.1"`, `calibration_status: "UNCALIBRATED"`, `policy_results[]` (`NO_VIOLATION_DETECTED` | `VIOLATION_DETECTED` | `UNCERTAIN` | `NOT_EVALUATED`), mandatory bounded `uncertainty_reason` (`5..500` chars) whenever `outcome` is `UNCERTAIN` or `NOT_EVALUATED`, `NO_VIOLATION_DETECTED` ⇒ `findings == []`, `VIOLATION_DETECTED` ⇒ `len(findings) >= 1`, mutually exclusive typed `EvidenceCitation`s (`UTTERANCE_SPAN` requires `turn_id` only; `ACTION_RECORD` requires `action_id` only; `COVERAGE_CHECK` requires `checked_turn_range` + `checked_speaker_role` only), and `assessment_status` cannot be `EVALUATED` if any policy is `UNCERTAIN` or `NOT_EVALUATED` (`PARTIAL_UNCERTAIN` / `NOT_EVALUATED`).
-   - **Server-Side Validation Rules (Beyond JSON Schema):**
-     1. Reject duplicate or unknown `policy_code` values (never relying on `uniqueItems` alone).
-     2. Compare returned `policy_code` set against expected semantic policies; any omitted policy is **never** assumed passed—marked `NOT_EVALUATED` (or triggers schema repair/failure).
-     3. Never convert `UNCERTAIN` or `NOT_EVALUATED` into `NO_VIOLATION_DETECTED`.
-     4. Validate every finding's `evidence_citations` against redacted source data via `EvidenceVerifier` (valid UUIDs, matching excerpts, valid turn range); reject fabricated quotes.
-     5. Never request or store private chain-of-thought—retain only `concise_rationale` (≤300 chars) and verified citations.
+2. **Per-Policy Structured Output (`evaluation-output-schema.json` v1.2) & Typed Evidence:**
+   - **JSON Schema Enforced Rules:** `schema_version: "1.1"`, `calibration_status: "UNCALIBRATED"`, strictly bi-directional `assessment_status` (`EVALUATED` **iff** all `policy_results` are `NO_VIOLATION_DETECTED`/`VIOLATION_DETECTED`; `NOT_EVALUATED` **iff** all `policy_results` are `NOT_EVALUATED`; `PARTIAL_UNCERTAIN` for any mixed or `UNCERTAIN` case, `COR-017`), mandatory bounded `uncertainty_reason` (`5..500` chars) on `UNCERTAIN`/`NOT_EVALUATED`, `NO_VIOLATION_DETECTED` ⇒ `findings == []`, `VIOLATION_DETECTED` ⇒ `len(findings) >= 1`, and **type-specific exclusive `EvidenceCitation` shapes (`COR-013`)**:
+     - `UTTERANCE_SPAN`: requires `turn_id` + `quoted_excerpt` (+ paired optional `char_start`/`char_end`); forbids action/coverage fields.
+     - `ACTION_RECORD`: requires `action_id` + `action_summary` (+ optional `action_field_path`); **does NOT require `quoted_excerpt`**; forbids turn/coverage fields.
+     - `COVERAGE_CHECK`: requires `checked_turn_range` + `checked_speaker_role` + Phase 0 `check_summary`; **does NOT require `quoted_excerpt`**; forbids turn/action fields.
+   - **Server-Side Validation Rules & Coverage Trust Boundary (`COR-013`, `COR-017`):**
+     1. Reject duplicate or unknown `policy_code` values and validate exact 1:1 coverage with expected semantic policies.
+     2. **LLM Never Independently Certifies Coverage or Action State:** `EvidenceVerifier` validates `UTTERANCE_SPAN` substring/offsets against `redacted_content`, replaces/verifies `ACTION_RECORD` `action_summary` from canonical redacted DB `agent_actions`, and independently computes/verifies `COVERAGE_CHECK` bounds & authoritative `check_summary` over canonical turn ranges—rejecting any fabricated citation (`Evaluation FAILED` / `NOT_EVALUATED`).
+     3. Never request or store private chain-of-thought—retain only `concise_rationale` (≤300 chars) and verified evidence.
 4. **Provider Abstraction & Outage Behavior (`INV-010`, `ADR-008`):** Bounded timeout (`10s` per call), max 2 jittered retries on `429`/`5xx`, circuit breaker (`5` consecutive failures → open 30s), automatic fallback to `COMPLETED_DEGRADED` preserving Track 1 findings + escalating `UNCERTAIN`.
 5. **Confidence Handling (`INV-018`):** Emits ordinal `confidence_band` (`HIGH`/`MEDIUM`/`LOW`/`UNCERTAIN`) with `calibration_status=UNCALIBRATED`.
 

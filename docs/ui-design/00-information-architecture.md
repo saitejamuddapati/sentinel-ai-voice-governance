@@ -36,7 +36,7 @@ SENTINEL Governance Console
    - Any AI `confidence_band` displays an inline `UNCALIBRATED` badge tooltip explaining it is an ordinal indicator, not a statistical probability.
 4. **Severity Visual Hierarchy:**
    - `CRITICAL` (Crimson `#B91C1C`), `HIGH` (Orange `#C2410C`), `MEDIUM` (Amber `#B45309`), `LOW` (Slate Blue `#1D4ED8`), `NONE` (Neutral Gray).
-5. **Evidence Highlighting & XSS Safety (`SEC-013`):**
-   - `UTTERANCE_SPAN` citations highlight matching redacted substrings inside the transcript timeline; `ACTION_RECORD` citations jump to the correlated tool card; `COVERAGE_CHECK` citations render a dedicated absence-verification banner (`checked_turn_range`). All text rendered via React JSX escaping (zero `dangerouslySetInnerHTML`).
+5. **Typed Evidence Display & XSS Safety (`SEC-013`, `COR-013`):**
+   - `UTTERANCE_SPAN` citations highlight matching `redacted_excerpt` (+ `char_start`/`char_end`) inside the transcript timeline; `ACTION_RECORD` citations jump to the correlated tool card showing canonical `action_summary` / `action_field_path`; `COVERAGE_CHECK` citations render a dedicated absence-verification banner displaying `checked_turn_range`, `checked_speaker_role`, and backend-certified `check_summary` (never requiring a transcript quote). All text rendered via React JSX escaping (zero `dangerouslySetInnerHTML`).
 6. **Cursor-Paginated Tables, Filters & Responsiveness:**
    - Cursor-paginated tables (`cursor`, `limit`: `25`/`50`/`100`, envelope `{items, next_cursor, has_more}`) supporting multi-filter query params (`severity`, `assessment_verdict`, `coverage_status`, `incident_status`, `voice_agent_id`, date range) with deterministic ordering. Desktop-first 2-pane review layout collapses cleanly to stacked cards on tablet/mobile (`<1024px`).

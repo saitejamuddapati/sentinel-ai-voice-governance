@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://sentinel.example.invalid/contracts/evaluation-output-schema.json",
   "title": "SENTINEL Track 2 Contextual AI Per-Policy Evaluation Output Schema",
-  "description": "Hardened structured output contract (v1.1) enforced on Track 2 AI evaluators (INV-008, INV-003, INV-018, COR-011). JSON Schema enforces structural invariants (bounded uncertainty_reason for UNCERTAIN/NOT_EVALUATED, typed citation requirements/exclusions, and assessment_status consistency with policy_results). Server-side validation additionally enforces duplicate policy_code rejection, exact 1:1 match against expected semantic policies, and EvidenceVerifier grounding against canonical redacted DB records.",
+  "description": "Hardened structured output contract (v1.2) enforced on Track 2 AI evaluators (INV-008, INV-003, INV-018, COR-011, COR-013, COR-017). Uses distinct typed requirements for UTTERANCE_SPAN (turn_id, quoted_excerpt, optional offsets), ACTION_RECORD (action_id, action_summary, optional action_field_path), and COVERAGE_CHECK (checked_turn_range, checked_speaker_role, check_summary; no quoted_excerpt required). Enforces bi-directional assessment_status consistency with policy_results[]. Server-side validation additionally enforces duplicate policy_code rejection, exact 1:1 expected semantic policy matching, and backend EvidenceVerifier certification of transcripts, actions, and coverage checks.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -18,7 +18,8 @@
     },
     "assessment_status": {
       "type": "string",
-      "enum": ["EVALUATED", "PARTIAL_UNCERTAIN", "NOT_EVALUATED"]
+      "enum": ["EVALUATED", "PARTIAL_UNCERTAIN", "NOT_EVALUATED"],
+      "description": "EVALUATED iff every policy result is NO_VIOLATION_DETECTED or VIOLATION_DETECTED; NOT_EVALUATED iff every policy result is NOT_EVALUATED; PARTIAL_UNCERTAIN for mixed completed/non-evaluated or any UNCERTAIN results."
     },
     "calibration_status": {
       "type": "string",
@@ -38,10 +39,10 @@
       "if": {
         "properties": {
           "policy_results": {
-            "contains": {
+            "items": {
               "type": "object",
               "properties": {
-                "outcome": { "enum": ["UNCERTAIN", "NOT_EVALUATED"] }
+                "outcome": { "enum": ["NO_VIOLATION_DETECTED", "VIOLATION_DETECTED"] }
               },
               "required": ["outcome"]
             }
@@ -50,16 +51,12 @@
         "required": ["policy_results"]
       },
       "then": {
-        "properties": {
-          "assessment_status": { "enum": ["PARTIAL_UNCERTAIN", "NOT_EVALUATED"] }
-        }
+        "properties": { "assessment_status": { "const": "EVALUATED" } }
       }
     },
     {
       "if": {
-        "properties": {
-          "assessment_status": { "const": "EVALUATED" }
-        },
+        "properties": { "assessment_status": { "const": "EVALUATED" } },
         "required": ["assessment_status"]
       },
       "then": {
@@ -74,6 +71,57 @@
             }
           }
         }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "policy_results": {
+            "items": {
+              "type": "object",
+              "properties": { "outcome": { "const": "NOT_EVALUATED" } },
+              "required": ["outcome"]
+            }
+          }
+        },
+        "required": ["policy_results"]
+      },
+      "then": {
+        "properties": { "assessment_status": { "const": "NOT_EVALUATED" } }
+      }
+    },
+    {
+      "if": {
+        "properties": { "assessment_status": { "const": "NOT_EVALUATED" } },
+        "required": ["assessment_status"]
+      },
+      "then": {
+        "properties": {
+          "policy_results": {
+            "items": {
+              "type": "object",
+              "properties": { "outcome": { "const": "NOT_EVALUATED" } },
+              "required": ["outcome"]
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "policy_results": {
+            "contains": {
+              "type": "object",
+              "properties": { "outcome": { "const": "UNCERTAIN" } },
+              "required": ["outcome"]
+            }
+          }
+        },
+        "required": ["policy_results"]
+      },
+      "then": {
+        "properties": { "assessment_status": { "const": "PARTIAL_UNCERTAIN" } }
       }
     }
   ],
@@ -175,7 +223,7 @@
     "EvidenceCitation": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["evidence_type", "quoted_excerpt"],
+      "required": ["evidence_type"],
       "properties": {
         "evidence_type": {
           "type": "string",
@@ -185,9 +233,32 @@
           "type": "string",
           "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
         },
+        "quoted_excerpt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "char_start": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "char_end": {
+          "type": "integer",
+          "minimum": 1
+        },
         "action_id": {
           "type": "string",
           "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+        },
+        "action_summary": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 400,
+          "description": "Structured summary referencing canonical redacted action fields (verified/replaced from DB by EvidenceVerifier)."
+        },
+        "action_field_path": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_.\\[\\]-]{1,128}$"
         },
         "checked_turn_range": {
           "type": "string",
@@ -198,11 +269,16 @@
           "type": "string",
           "enum": ["AGENT", "CUSTOMER", "SYSTEM", "UNKNOWN", "ANY"]
         },
-        "quoted_excerpt": {
+        "check_summary": {
           "type": "string",
-          "minLength": 1,
-          "maxLength": 500
+          "minLength": 5,
+          "maxLength": 400,
+          "description": "Phase 0 canonical coverage check description (verified/attached by backend EvidenceVerifier against actual transcript coverage; LLM cannot independently certify coverage)."
         }
+      },
+      "dependentRequired": {
+        "char_start": ["char_end"],
+        "char_end": ["char_start"]
       },
       "allOf": [
         {
@@ -211,11 +287,15 @@
             "required": ["evidence_type"]
           },
           "then": {
-            "required": ["turn_id"],
+            "required": ["turn_id", "quoted_excerpt"],
             "not": {
               "anyOf": [
                 { "required": ["action_id"] },
-                { "required": ["checked_turn_range"] }
+                { "required": ["action_summary"] },
+                { "required": ["action_field_path"] },
+                { "required": ["checked_turn_range"] },
+                { "required": ["checked_speaker_role"] },
+                { "required": ["check_summary"] }
               ]
             }
           }
@@ -226,11 +306,16 @@
             "required": ["evidence_type"]
           },
           "then": {
-            "required": ["action_id"],
+            "required": ["action_id", "action_summary"],
             "not": {
               "anyOf": [
                 { "required": ["turn_id"] },
-                { "required": ["checked_turn_range"] }
+                { "required": ["quoted_excerpt"] },
+                { "required": ["char_start"] },
+                { "required": ["char_end"] },
+                { "required": ["checked_turn_range"] },
+                { "required": ["checked_speaker_role"] },
+                { "required": ["check_summary"] }
               ]
             }
           }
@@ -241,11 +326,16 @@
             "required": ["evidence_type"]
           },
           "then": {
-            "required": ["checked_turn_range", "checked_speaker_role"],
+            "required": ["checked_turn_range", "checked_speaker_role", "check_summary"],
             "not": {
               "anyOf": [
                 { "required": ["turn_id"] },
-                { "required": ["action_id"] }
+                { "required": ["quoted_excerpt"] },
+                { "required": ["char_start"] },
+                { "required": ["char_end"] },
+                { "required": ["action_id"] },
+                { "required": ["action_summary"] },
+                { "required": ["action_field_path"] }
               ]
             }
           }
