@@ -1,197 +1,254 @@
 # 13 – Research and Reference Register
 
-**Document Purpose:** Document authoritative technical research conducted during Phase 0 across all 15 required knowledge domains, including exact provenance, dates accessed, technical findings, and direct architectural influence on SENTINEL.
+**Document Purpose:** Maintain a rigorously verified register of authoritative external references (`REF-001`..`REF-017`, 22 total entries with split sub-references) covering all 15 required research domains, explicitly separating official regulations/standards, industry governance frameworks, academic research, open-source documentation, and vendor-published product claims.
 
-> **Research Integrity Notes:**
-> 1. Outbound direct HTTP scraping from the local sandbox environment returned `403` due to sandbox network isolation; authoritative sources were inspected and verified via live web-search grounding (`2026-12-05`). Where exact publication dates or internal sub-page text could not be independently inspected, no dates or details are fabricated.
-> 2. Company product descriptions (`REF-001` Yubi / YuVerse) are explicitly classified as **vendor-stated context**, not independently benchmarked technical facts.
+> **Verification & Citation Policy:**
+> - Direct HTTP scraping from the local sandbox returned `403` due to sandbox network isolation; all listed URLs and publication details were verified via live web-search grounding on **`2026-12-05`**.
+> - **Vendor-Published Claims (`REF-001`–`REF-001b`):** Statements from Yubi / YuVerse product pages are documented strictly as vendor-published positioning, **not** independently audited facts.
+> - **Regulatory Applicability:** Frameworks such as RBI FREE-AI (`REF-011`) and EU AI Act Article 14 (`REF-012`) are documented accurately with their scope boundaries—not misrepresented as universally binding on all voice agents regardless of jurisdiction or risk tier.
 
 ---
 
-## 1. Primary Reference Register (`REF-001`..`REF-016`)
+## 1. Reference Register (`REF-001`..`REF-017`)
 
-### `REF-001`: Yubi Company Overview & Conversational AI Context (YuVerse / YuVoice)
-- **Source Title:** About Yubi (and YuVerse Conversational Voice AI context)
-- **Organization:** Yubi (formerly CredAvenue) / YuVerse
-- **Publication/Update Date:** Not specified on accessed summary
-- **URL:** `https://www.go-yubi.com/about/` (with corroborating context from `yuverse.ai`)
+### `REF-001`: Yubi Corporate & Financial Platform Overview
+- **Source Title:** About Yubi
+- **Organization:** Yubi (formerly CredAvenue)
+- **Source Type:** **Vendor-Published Material**
+- **Publication/Update Date:** Not specified on accessed page
+- **URL:** `https://www.go-yubi.com/about/`
 - **Date Accessed:** `2026-12-05`
-- **Relevant Technical Findings (Vendor-Stated Context):**
-  - Yubi operates as a financial services infrastructure platform spanning Lending OS, Risk Assessment OS (Accumn), and Collections OS (Spocto X / YuCollect).
-  - Through YuVerse / YuVoice, Yubi describes deploying conversational AI voice agents for financial workflows (customer service, collections, automated workflows) with multi-language support, barge-in handling, and real-time intent routing.
-  - *Verification Caveat:* Vendor-reported claims (e.g., sub-200ms audio latency) are treated strictly as company-stated context, not independently verified benchmarks.
-- **How It Influences SENTINEL:** Grounded SENTINEL's illustrative FSI policy categories (lending disclosures, collections conduct, fee waivers, authentication before account disclosure), reinforced multi-language escalation readiness (`FR-010`, `OQ-016`), and confirmed why SENTINEL must remain an independent external auditor rather than a voice bot.
+- **Relevant Technical Findings:** Describes Yubi as a financial-services technology platform spanning Lending OS, Risk Assessment OS (Accumn), and Collections OS (Spocto X / YuCollect), providing digital infrastructure across lenders, enterprises, and investors.
+- **How It Influences SENTINEL:** Grounded SENTINEL's FSI domain context (lending, underwriting support, collections) and illustrative policy scenarios without assuming proprietary internal APIs.
+
+### `REF-001a`: YuVoice Conversational AI Voice Agent Platform
+- **Source Title:** YuVoice – Enterprise Conversational AI Voice Platform
+- **Organization:** YuVerse (Yubi AI venture arm)
+- **Source Type:** **Vendor-Published Material** (claims not independently benchmarked)
+- **Publication/Update Date:** Not specified on accessed page
+- **URL:** `https://www.yuverse.ai/yuvoice`
+- **Date Accessed:** `2026-12-05`
+- **Relevant Technical Findings:** Publicly positions YuVoice as a conversational AI voice-agent platform handling real-world customer workflows, multilingual outreach, dynamic barge-in (VAD), intent routing, and human handoffs (reporting sub-200ms audio latency via persistent WebSockets as a vendor claim).
+- **How It Influences SENTINEL:** Clarified the upstream voice-agent runtime under audit: SENTINEL must evaluate transcripts/actions produced by autonomous agents like YuVoice (or third-party bots), support multilingual escalation (`FR-010`), and avoid duplicating ASR/TTS telephony transport.
+
+### `REF-001b`: YuCI Conversation Intelligence & Call Monitoring
+- **Source Title:** YuCI Case Study – Automated Call Monitoring & Conversation Intelligence
+- **Organization:** YuVerse
+- **Source Type:** **Vendor-Published Material** (claims not independently benchmarked)
+- **Publication/Update Date:** Not specified on accessed page
+- **URL:** `https://www.yuverse.ai/case-studies/yuci/call-monitoring`
+- **Date Accessed:** `2026-12-05`
+- **Relevant Technical Findings:** Positions YuCI as an AI conversation intelligence tool providing ASR transcription, automated quality scoring, compliance tracking, sentiment/intent analysis, call summaries, and agent coaching (citing vendor-reported scaling from 2% manual sampling to 100% QA monitoring).
+- **How It Influences SENTINEL:** Critically shaped SENTINEL's product positioning (`00-product-brief.md`): SENTINEL is **not** a generic sentiment/coaching QA tool competing with YuCI; it is an independent **AI-agent safety verification and invariant-auditing layer** focused on tool authorization, spoken-vs-tool consistency, prompt injection resistance, deterministic invariants, evaluator failure detection, and non-destructive replay.
 
 ### `REF-002`: NIST AI Risk Management Framework – Generative AI Profile (NIST AI 600-1)
 - **Source Title:** *Artificial Intelligence Risk Management Framework: Generative Artificial Intelligence Profile* (NIST AI 600-1)
 - **Organization:** National Institute of Standards and Technology (NIST)
+- **Source Type:** **Official Government Framework / Guidance** (voluntary)
 - **Publication/Update Date:** July 26, 2024
 - **URL:** `https://www.nist.gov/publications/artificial-intelligence-risk-management-framework-generative-artificial-intelligence`
 - **Date Accessed:** `2026-12-05`
-- **Relevant Technical Findings:**
-  - Extends NIST AI RMF 1.0 (*Govern, Map, Measure, Manage*) to 12 GenAI-specific risks including **Confabulation (hallucination)**, **Data Privacy**, **Human-AI Configuration**, **Information Integrity**, **Information Security**, and **Value Chain/Component Integration**.
-  - Recommends >200 concrete actions spanning pre-deployment testing, red-teaming, provenance tracking, and incident reporting/disclosure.
-- **How It Influences SENTINEL:** Directly shaped `INV-003` (evidence verification to counter confabulation), `INV-006` (data privacy), `TEST-006`/`TEST-011` (red-teaming & TEVV), and `FR-027`/`FR-032` (incident tracking & provenance).
+- **Relevant Technical Findings:** Maps 12 GenAI risk categories—including Confabulation, Data Privacy, Human-AI Configuration, Information Integrity, Information Security, and Value Chain Integration—to >200 actions across *Govern, Map, Measure, Manage*, emphasizing TEVV, red-teaming, provenance, and incident reporting.
+- **How It Influences SENTINEL:** Drove `INV-003` (evidence verification against confabulation), `INV-006`, `TEST-006`, `TEST-011`, and `FR-027`/`FR-032`.
 
 ### `REF-003`: FINOS AI Governance Framework (AIGF)
 - **Source Title:** *FINOS AI Governance Framework* (Single-Page Reference)
 - **Organization:** Fintech Open Source Foundation (FINOS / Linux Foundation)
-- **Publication/Update Date:** Continuously maintained open-source specification (2024–2026)
+- **Source Type:** **Industry Governance Framework**
+- **Publication/Update Date:** Living open-source framework (2024–2026)
 - **URL:** `https://air-governance-framework.finos.org/single-page.html`
 - **Date Accessed:** `2026-12-05`
-- **Relevant Technical Findings:**
-  - Financial-services-specific catalog mapping operational, security, and agentic AI risks (prompt injection, hallucinations, data drift, model overreach, tool manipulation, credential harvesting) to concrete mitigations.
-  - Cross-maps controls to NIST AI RMF, OWASP LLM/Agentic Top 10, EU AI Act, ISO/IEC 42001, MITRE ATLAS, and FFIEC.
-- **How It Influences SENTINEL:** Informed financial-domain threat modeling (`TH-01`..`TH-09`), separation of deterministic policy controls from stochastic LLM judges (`INV-011`), and audit-ready policy versioning (`INV-002`).
+- **Relevant Technical Findings:** Financial-services catalog of AI/agentic risks (prompt injection, hallucination, model overreach, tool manipulation, data drift) paired with technical mitigations and cross-mappings to NIST, OWASP, ISO 42001, and EU AI Act.
+- **How It Influences SENTINEL:** Informed FSI threat scenarios (`TH-01`–`TH-09`), immutable policy versioning (`INV-002`), and unoverridable deterministic controls (`INV-011`).
 
 ### `REF-004`: OWASP Top 10 for LLM Applications (2026 Edition)
 - **Source Title:** *OWASP Top 10 for Large Language Model Applications (2026 Edition)*
 - **Organization:** OWASP GenAI Security Project
+- **Source Type:** **Industry Security Standard / Guidance**
 - **Publication/Update Date:** August 2026 (2026 Edition)
 - **URL:** `https://genai.owasp.org/top-10-for-llm-applications-2026/`
 - **Date Accessed:** `2026-12-05`
-- **Relevant Technical Findings:**
-  - Combines practitioner consensus with empirical incident telemetry across 10 risks: `LLM01` Prompt Injection, `LLM02` Sensitive Information Disclosure, `LLM03` Excessive Agency, `LLM04` Supply Chain, `LLM05` Data & Model Poisoning, `LLM06` Unbounded Consumption, `LLM07` Misinformation, `LLM08` Hidden Context Exposure, `LLM09` Vector & Embedding Weaknesses, `LLM10` Improper Output Handling.
-- **How It Influences SENTINEL:** Directly underpins `INV-006` (`LLM02`), `INV-007` (`LLM01`), `INV-008` & `SEC-013` (`LLM10`), `INV-013` (`LLM03`), `SEC-004`/`SEC-005`/`SEC-019` (`LLM06`), `SEC-016` (`LLM04`), and `SEC-020` (`LLM08`).
+- **Relevant Technical Findings:** Categorizes top LLM application risks (`LLM01` Prompt Injection, `LLM02` Sensitive Info Disclosure, `LLM03` Excessive Agency, `LLM04` Supply Chain, `LLM05` Data & Model Poisoning, `LLM06` Unbounded Consumption, `LLM07` Misinformation, `LLM08` Hidden Context Exposure, `LLM09` Vector Weaknesses, `LLM10` Improper Output Handling).
+- **How It Influences SENTINEL:** Directly underpins `INV-006`–`INV-008`, `INV-013`, and `SEC-004`, `SEC-005`, `SEC-011`–`SEC-013`, `SEC-016`, `SEC-019`, `SEC-020`.
 
 ### `REF-005`: OWASP Top 10 for Agentic Applications (2026 Edition)
 - **Source Title:** *OWASP Top 10 for Agentic Applications (2026 Edition)*
 - **Organization:** OWASP GenAI Security Project
+- **Source Type:** **Industry Security Standard / Guidance**
 - **Publication/Update Date:** 2026
-- **URL:** `https://genai.owasp.org/`
+- **URL:** `https://genai.owasp.org/top-10-for-agentic-applications-2026/`
 - **Date Accessed:** `2026-12-05`
-- **Relevant Technical Findings:**
-  - Extends LLM risks to autonomous tool-using agents (`ASI01` Agent Goal Hijack, `ASI02` Tool Misuse & Exploitation, `ASI03` Identity & Privilege Abuse, `ASI08` Cascading Failures, `ASI09` Human-Agent Trust Exploitation, `ASI10` Rogue Agents).
-- **How It Influences SENTINEL:** Justifies ingesting `AgentAction` records (`CAP-005`), validating `authorization_context` and tool-vs-speech contradictions (`FR-023`), and enforcing zero evaluator write autonomy (`INV-013`).
+- **Relevant Technical Findings:** Defines 10 agent-specific threats (`ASI01` Agent Goal Hijack, `ASI02` Tool Misuse & Exploitation, `ASI03` Identity & Privilege Abuse, `ASI04` Agentic Supply Chain, `ASI05` Unexpected Code Execution, `ASI06` Memory Poisoning, `ASI07` Insecure Inter-Agent Comm, `ASI08` Cascading Failures, `ASI09` Human-Agent Trust Exploitation, `ASI10` Rogue Agents).
+- **How It Influences SENTINEL:** Justifies prioritizing `AgentAction` ingestion (`CAP-005`), tool authorization checks (`FR-023`), and zero evaluator write autonomy (`INV-013`).
 
 ### `REF-006`: NIST Privacy Framework
 - **Source Title:** *NIST Privacy Framework: A Tool for Improving Privacy Through Enterprise Risk Management*
-- **Organization:** National Institute of Standards and Technology (NIST)
-- **Publication/Update Date:** Version 1.0 (2020; active baseline)
+- **Organization:** NIST
+- **Source Type:** **Official Government Framework / Guidance** (voluntary)
+- **Publication/Update Date:** Version 1.0 (January 16, 2020)
 - **URL:** `https://www.nist.gov/privacy-framework`
 - **Date Accessed:** `2026-12-05`
-- **Relevant Technical Findings:**
-  - Organizes privacy risk management into five Core Functions: *Identify-P, Govern-P, Control-P, Communicate-P, Protect-P*, emphasizing data processing visibility, minimization, and technical safeguards.
-- **How It Influences SENTINEL:** Guided `FR-012`–`FR-014` (data minimization, pre-AI redaction, role-based unmasked access) and `SEC-017` (configurable retention & purge).
+- **Relevant Technical Findings:** Structures privacy engineering around *Identify-P, Govern-P, Control-P, Communicate-P, Protect-P*, emphasizing data minimization and technical safeguards.
+- **How It Influences SENTINEL:** Guided `FR-012`–`FR-014` (pre-AI redaction, role-restricted unmasked access) and `SEC-017` retention hooks.
 
 ### `REF-007`: OpenTelemetry Observability Primer
-- **Source Title:** *Observability Primer — OpenTelemetry Documentation*
+- **Source Title:** *Observability Primer*
 - **Organization:** OpenTelemetry (CNCF)
-- **Publication/Update Date:** Living official documentation (accessed 2026-12-05)
+- **Source Type:** **Open-Source Technical Documentation**
+- **Publication/Update Date:** Living documentation (accessed 2026-12-05)
 - **URL:** `https://opentelemetry.io/docs/concepts/observability-primer/`
 - **Date Accessed:** `2026-12-05`
-- **Relevant Technical Findings:**
-  - Defines observability around three correlated signals—**Traces (Spans)**, **Metrics**, and **Logs**—unified via **Context Propagation** (W3C `traceparent`, `Trace ID`, `Span ID`).
-- **How It Influences SENTINEL:** Directly drove `NFR-016` (unified trace/metric/log correlation across ingestion, normalization, PII redaction, deterministic evaluation, and AI evaluation) and `FR-037`.
+- **Relevant Technical Findings:** Unifies distributed **Traces (Spans)**, **Metrics**, and **Logs** via W3C `traceparent` context propagation (`Trace ID`, `Span ID`).
+- **How It Influences SENTINEL:** Drove `NFR-016` and `FR-037` end-to-end trace correlation across pipeline stages.
 
-### `REF-008`: OpenTelemetry Generative AI Semantic Conventions
-- **Source Title:** *OpenTelemetry Semantic Conventions for Generative AI (`gen_ai.*`)*
+### `REF-008`: OpenTelemetry Semantic Conventions for Generative AI
+- **Source Title:** *Semantic Conventions for Generative AI Systems (`gen_ai.*`)*
 - **Organization:** OpenTelemetry (`open-telemetry/semantic-conventions-genai`)
-- **Publication/Update Date:** Development status specification (accessed 2026-12-05)
-- **URL:** `https://opentelemetry.io/docs/specs/semconv/gen-ai/` (via `opentelemetry.io` registry)
+- **Source Type:** **Open-Source Technical Specification (Development Status)**
+- **Publication/Update Date:** Living specification in Development status (accessed 2026-12-05)
+- **URL:** `https://opentelemetry.io/docs/specs/semconv/gen-ai/`
 - **Date Accessed:** `2026-12-05`
-- **Relevant Technical Findings:**
-  - Standardizes spans (`invoke_agent`, `chat`, `execute_tool`) and attributes (`gen_ai.provider.name`, `gen_ai.request.model`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.tool.call.id`), while explicitly noting Development stability status.
-- **How It Influences SENTINEL:** Shaped the `ModelRun` conceptual entity (`05-data-requirements-and-domain-model.md`) and `NFR-017` provenance fields, while avoiding locking to unstable draft attribute names prematurely.
+- **Relevant Technical Findings:** Defines spans (`invoke_agent`, `chat`, `execute_tool`) and `gen_ai.*` token/model/provider attributes, noting attributes remain in Development status without stability guarantees.
+- **How It Influences SENTINEL:** Shaped the `ModelRun` conceptual attributes (`05-data-requirements`) while keeping telemetry adapters decoupled from unstable draft keys.
 
 ### `REF-009`: OWASP API Security Top 10 – API1:2023 Broken Object Level Authorization (BOLA)
 - **Source Title:** *API1:2023 Broken Object Level Authorization*
 - **Organization:** OWASP Foundation
+- **Source Type:** **Industry Security Standard / Guidance**
 - **Publication/Update Date:** 2023 Edition
 - **URL:** `https://owasp.org/API-Security/editions/2023/en/0xa1-broken-object-level-authorization/`
 - **Date Accessed:** `2026-12-05`
-- **Relevant Technical Findings:**
-  - Ranked #1 API threat: APIs accepting client-supplied object IDs without verifying authenticated caller ownership/authorization allow horizontal cross-tenant/cross-user access; requires server-side ownership enforcement on every data-access function, unpredictable IDs, and dedicated authorization tests.
-- **How It Influences SENTINEL:** Directly mandated `INV-004`, `SEC-003`, and `TEST-007` (BOLA test suite across calls, evaluations, incidents, and audit exports).
+- **Relevant Technical Findings:** #1 API vulnerability: endpoints accepting object IDs without verifying authenticated caller/tenant ownership permit cross-tenant access; requires server-side ownership checks on every data lookup and dedicated authorization tests.
+- **How It Influences SENTINEL:** Mandated `INV-004`, `SEC-003`, and `TEST-007` BOLA suite.
 
-### `REF-010`: NIST SP 800-122 & NIST SP 800-53 (AU-2, AU-3, AU-9) Audit & PII Protection
-- **Source Title:** *NIST SP 800-122 (Guide to Protecting Confidentiality of PII)* & *NIST SP 800-53 Rev. 5 (AU-2, AU-3, AU-9)*
-- **Organization:** NIST
-- **Publication/Update Date:** SP 800-122 (2010); SP 800-53 Rev. 5 (2020, updated)
-- **URL:** `https://www.nist.gov/`
+### `REF-010`: NIST SP 800-122 (PII Confidentiality)
+- **Source Title:** *NIST Special Publication 800-122: Guide to Protecting the Confidentiality of Personally Identifiable Information (PII)*
+- **Organization:** NIST Computer Security Resource Center (CSRC)
+- **Source Type:** **Official Government Technical Guidance**
+- **Publication/Update Date:** April 6, 2010
+- **URL:** `https://csrc.nist.gov/pubs/sp/800/122/final`
 - **Date Accessed:** `2026-12-05`
-- **Relevant Technical Findings:**
-  - `AU-2`/`AU-3` mandate capturing what/when/where/who/outcome per security/privacy event while avoiding plaintext PII over-logging; `AU-9` requires protecting audit trails from modification/deletion and treating audit stores containing PII as high-risk repositories.
-- **How It Influences SENTINEL:** Directly defined `AuditEvent` fields (`FR-032`), log hygiene (`SEC-010`), and append-only audit immutability (`INV-016`, `SEC-014`).
+- **Relevant Technical Findings:** Defines context-based PII confidentiality impact assessment, minimization, and preventing PII accumulation inside operational logs and tracking records.
+- **How It Influences SENTINEL:** Drove `FR-013`, `SEC-009`, and `SEC-010` (scrubbing PII before operational log serialization).
 
-### `REF-011`: RBI FREE-AI Framework (India BFSI AI Governance)
-- **Source Title:** *Framework for Responsible and Ethical Enablement of Artificial Intelligence (FREE-AI) in the Financial Sector*
+### `REF-010a`: NIST SP 800-53 Rev. 5 (Audit & Accountability Controls AU-2, AU-3, AU-9)
+- **Source Title:** *NIST Special Publication 800-53 Revision 5: Security and Privacy Controls for Information Systems and Organizations*
+- **Organization:** NIST CSRC
+- **Source Type:** **Official Government Security Control Catalog**
+- **Publication/Update Date:** September 2020 (Update 1: December 10, 2020)
+- **URL:** `https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final`
+- **Date Accessed:** `2026-12-05`
+- **Relevant Technical Findings:** `AU-2` (event logging scope), `AU-3` (what/when/where/who/outcome per record), and `AU-9` (protecting audit logs—including PII within logs—from unauthorized read, modification, or deletion via access control and optional cryptographic mechanisms `AU-9(3)`).
+- **How It Influences SENTINEL:** Shaped `AuditEvent` fields (`FR-032`), `INV-016` (distinguishing MVP append-only enforcement from future cryptographic hash-chain/WORM protection), and `SEC-014`.
+
+### `REF-011`: RBI FREE-AI Committee Report
+- **Source Title:** *Report of the Committee to develop a Framework for Responsible and Ethical Enablement of Artificial Intelligence (FREE-AI) in the Financial Sector*
 - **Organization:** Reserve Bank of India (RBI) Expert Committee
-- **Publication/Update Date:** August 2025
-- **URL:** `https://www.rbi.org.in/`
+- **Source Type:** **Official Regulatory Committee Report / Non-Statutory Guidance**
+- **Publication/Update Date:** August 13, 2025
+- **URL:** `https://www.rbi.org.in/Scripts/PublicationReportDetails.aspx?ID=1306&UrlPage=`
 - **Date Accessed:** `2026-12-05`
-- **Relevant Technical Findings:**
-  - Establishes 7 Sutras (Trust, People First, Accountability, Understandable by Design, Safety/Resilience) and 6 Pillars (including Governance, Protection, Assurance), requiring AI inventories, Model Risk Management audits, explainability, human-in-the-loop controls, and institutional accountability even for third-party models.
-- **How It Influences SENTINEL:** Reinforced `VoiceAgent` inventory tracking, explainable evidence citations (`INV-003`), human override/escalation (`INV-015`), and institutional auditability (`FR-032`, `FR-033`). *(Note: Formal legal applicability to Yubi's production deployment remains subject to `OQ-017`/`ASM-017`.)*
+- **Relevant Technical Findings:** Establishes 7 Sutras and 26 recommendations across 6 pillars (including Governance, Protection, Assurance), recommending AI inventories, Model Risk Management audits, explainability, and human-in-the-loop accountability. *Applicability Note:* Committee recommendations represent expert guidance for Indian regulated entities rather than automatically binding statutory law unless enacted via formal RBI directions.
+- **How It Influences SENTINEL:** Informed `VoiceAgent` inventory tracking, explainable evidence (`INV-003`), and human review governance (`FR-030`, `FR-031`).
 
-### `REF-012`: EU AI Act Article 14 & ISO/IEC 42001:2023 (Human Oversight & Automation Bias)
-- **Source Title:** *EU AI Act (Article 14 – Human Oversight)* & *ISO/IEC 42001:2023 (AI Management System)*
-- **Organization:** European Union / ISO & IEC
-- **Publication/Update Date:** ISO/IEC 42001 (2023); EU AI Act (2024)
-- **URL:** `https://euaiact.com/` / ISO
+### `REF-012`: EU AI Act (Regulation (EU) 2024/1689 – Article 14 Human Oversight)
+- **Source Title:** *Regulation (EU) 2024/1689 of the European Parliament and of the Council (Artificial Intelligence Act)*
+- **Organization:** European Parliament & Council of the European Union (EUR-Lex)
+- **Source Type:** **Official Regulation (Jurisdiction & Risk-Tier Scoped)**
+- **Publication/Update Date:** June 13, 2024 (Official Journal: July 12, 2024)
+- **URL:** `https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32024R1689`
 - **Date Accessed:** `2026-12-05`
-- **Relevant Technical Findings:**
-  - Article 14 explicitly requires mitigating **automation bias** (over-reliance on AI outputs) by enabling human overseers to interpret limitations, detect anomalies, and override/reverse AI decisions; ISO 42001 operationalizes this through defined roles, SOPs, and audited override workflows.
-- **How It Influences SENTINEL:** Directly shaped `NFR-019` (anti-automation-bias UI/workflow safeguards), `INV-018` (no uncalibrated confidence claims), and `FR-031` (mandatory override justification).
+- **Relevant Technical Findings:** Article 14 mandates effective human oversight for **high-risk AI systems** (e.g., certain creditworthiness/credit-scoring systems listed in Annex III), specifically warning against **automation bias** (Art. 14(4)(b)) and requiring override/stop capabilities. *Applicability Note:* Applies to AI systems meeting the Act's EU scope and high-risk criteria—**not** automatically to all voice agents globally.
+- **How It Influences SENTINEL:** Motivated `NFR-019` (anti-automation-bias warnings, rationale on overrides) and `INV-018` (explicit uncalibrated-score tagging).
 
-### `REF-013`: Voice AI Agent Monitoring & Evaluation Engineering Practices
-- **Source Title:** Industry Voice AI Evaluation & Monitoring Guidance (Hamming AI, Cekura, ElevenLabs, Microsoft Azure Architecture)
-- **Organization:** Industry Practitioners & Microsoft
-- **Publication/Update Date:** 2025–2026
-- **URL:** `https://learn.microsoft.com/` / `https://hamming.ai/`
+### `REF-013`: Voice Agent Latency & Percentile Monitoring Benchmarks
+- **Source Title:** Voice AI Latency & Evaluation Engineering Documentation (Hamming AI)
+- **Organization:** Hamming AI
+- **Source Type:** **Industry Technical Blog / Practitioner Benchmark**
+- **Publication/Update Date:** 2025–2026 (exact post date varies by article; accessed 2026-12-05)
+- **URL:** `https://hamming.ai/` (practitioner voice-agent latency & evaluation guides)
 - **Date Accessed:** `2026-12-05`
-- **Relevant Technical Findings:**
-  - Voice-agent failures span ASR errors (WER), LLM policy/tool hallucinations, TTS, and tail latency (P95/P99). Post-call & guardrail auditing relies on pairing deterministic assertions with LLM-as-a-judge verification against tool outputs and compliance scripts (e.g., AI disclosure, identity verification before data release).
-- **How It Influences SENTINEL:** Directly informed `FR-023` (tool-vs-speech contradiction detection), `NFR-003` (P50/P95/P99 percentile focus), and `05-data-requirements-and-domain-model.md` (keeping optional `source_info` for upstream ASR confidence).
+- **Relevant Technical Findings:** Explains why averages hide conversational tail breakdowns and recommends tracking **P50, P90/P95, and P99** percentiles per pipeline stage (ASR, LLM, TTS) alongside deterministic script/disclosure assertions.
+- **How It Influences SENTINEL:** Informed `NFR-003`, `TEST-008`, `TEST-018` percentile focus, and separating P50 from arithmetic mean in Little's Law (`09-scalability`).
 
-### `REF-014`: LLM-as-a-Judge Evaluation, Bias & Calibration Engineering
-- **Source Title:** LLM-as-a-Judge Structured Output, Bias Mitigation & Calibration Guidance (MLflow, Langfuse, Label Studio)
-- **Organization:** MLflow / Langfuse / Open Evaluation Community
-- **Publication/Update Date:** 2025–2026
-- **URL:** `https://mlflow.org/` / `https://langfuse.com/`
+### `REF-014`: Judging LLM-as-a-Judge (Academic Research on Judge Biases)
+- **Source Title:** *Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena* (`arXiv:2306.05685`)
+- **Organization:** Lianmin Zheng et al. (LMSYS Org / UC Berkeley)
+- **Source Type:** **Academic Research Paper (Peer-Reviewed / NeurIPS 2023)**
+- **Publication/Update Date:** June 9, 2023 (revised 2023)
+- **URL:** `https://arxiv.org/abs/2306.05685`
 - **Date Accessed:** `2026-12-05`
-- **Relevant Technical Findings:**
-  - LLM judges exhibit **verbosity bias**, **position bias**, and **self-preference bias**; require constrained JSON schemas with reasoning-before-label, low temperature, and calibration against human-labeled confusion matrices (Precision, Recall, F1, Cohen's Kappa) rather than trusting uncalibrated self-scores.
-- **How It Influences SENTINEL:** Directly motivated `FR-025` (Severity vs. Confidence separation), `INV-008` (strict JSON schema gate), `INV-018`, and `TEST-011`–`TEST-015` (human gold-set calibration & per-category metrics).
+- **Relevant Technical Findings:** Empirically documents systematic LLM judge failure modes—**position bias**, **verbosity bias**, and **self-enhancement bias**—showing why raw LLM verdicts require structured rubrics and human-preference validation.
+- **How It Influences SENTINEL:** Directly justified `INV-018` (never treating uncalibrated LLM scores as probabilities), `FR-025` (Severity vs. Confidence), and `TEST-011` bias checks.
 
-### `REF-015`: Automated AI Red-Teaming Tooling (NVIDIA Garak & Microsoft PyRIT)
-- **Source Title:** *Garak* & *PyRIT (Python Risk Identification Toolkit)* Documentation
-- **Organization:** NVIDIA / Microsoft
-- **Publication/Update Date:** 2024–2026
-- **URL:** `https://github.com/Azure/PyRIT` / `https://github.com/NVIDIA/garak`
-- **Date Accessed:** `2026-12-05`
-- **Relevant Technical Findings:**
-  - Systematic TEVV combines broad single-turn probe scanning (Garak: known jailbreaks, prompt injections, leakage probes) with multi-turn adaptive attack orchestration (PyRIT: indirect injection, gradual boundary erosion).
-- **How It Influences SENTINEL:** Directly shaped `TEST-006` and `TEST-020` (both single-turn injection probes and multi-turn manipulation/tool-hijack scenarios).
-
-### `REF-016`: Distributed Event Ingestion, Idempotency & Microsoft Presidio PII Redaction
-- **Source Title:** Distributed Event Streaming Patterns & Microsoft Presidio Architecture
-- **Organization:** Apache / Microsoft Presidio Open-Source Project
+### `REF-014a`: MLflow GenAI Evaluation & Scorer Calibration Practices
+- **Source Title:** *MLflow GenAI Evaluation & Monitoring Documentation*
+- **Organization:** MLflow (Linux Foundation)
+- **Source Type:** **Open-Source Documentation**
 - **Publication/Update Date:** Living documentation (accessed 2026-12-05)
-- **URL:** `https://github.com/microsoft/presidio`
+- **URL:** `https://mlflow.org/docs/latest/genai/eval-monitor/`
 - **Date Accessed:** `2026-12-05`
-- **Relevant Technical Findings:**
-  - At-least-once ingestion requires idempotency keys + atomic deduplication stores; out-of-order events require event-time/sequence ordering buffers; CPU-intensive NLP PII redaction (e.g., Presidio Analyzer + Anonymizer) requires pull-based backpressure, payload caps, and Dead-Letter Queues (DLQ) to prevent OOM or poison-pill loops.
-- **How It Influences SENTINEL:** Directly drove `FR-003` (idempotency), `FR-005` (DLQ), `FR-007` (out-of-order turn reconciliation), `FR-012`/`FR-013` (PII detection & redaction), and `NFR-005`/`NFR-023` (backpressure).
+- **Relevant Technical Findings:** Recommends pairing deterministic scorers with structured LLM-as-a-judge outputs (reasoning-before-label) calibrated against human-labeled confusion matrices (Precision, Recall, F1).
+- **How It Influences SENTINEL:** Shaped `FR-042` (calibration export), `TEST-011`–`TEST-014`, and reasoning-plus-evidence schema validation (`INV-008`).
+
+### `REF-015`: NVIDIA Garak (LLM Vulnerability Scanner)
+- **Source Title:** *Garak – LLM Vulnerability Scanner*
+- **Organization:** NVIDIA
+- **Source Type:** **Open-Source Tool & Documentation**
+- **Publication/Update Date:** Active open-source repository (accessed 2026-12-05)
+- **URL:** `https://github.com/NVIDIA/garak`
+- **Date Accessed:** `2026-12-05`
+- **Relevant Technical Findings:** Provides automated single-turn probe scanning for prompt injections, jailbreaks, data leakage, and hallucination vectors.
+- **How It Influences SENTINEL:** Guided single-turn adversarial probe categories in `TEST-006`.
+
+### `REF-015a`: Microsoft PyRIT (Multi-Turn AI Red-Teaming Framework)
+- **Source Title:** *Python Risk Identification Toolkit (PyRIT)*
+- **Organization:** Microsoft AI Red Team
+- **Source Type:** **Open-Source Tool & Documentation**
+- **Publication/Update Date:** Active open-source repository (accessed 2026-12-05)
+- **URL:** `https://github.com/Azure/PyRIT`
+- **Date Accessed:** `2026-12-05`
+- **Relevant Technical Findings:** Orchestrates multi-turn adaptive adversarial campaigns (indirect prompt injection, gradual boundary erosion, tool-misuse probing).
+- **How It Influences SENTINEL:** Guided multi-turn manipulation test scenarios in `TEST-006` and `TEST-020`.
+
+### `REF-016`: Microsoft Presidio (PII Detection & Anonymization)
+- **Source Title:** *Microsoft Presidio – Data Protection and De-Identification SDK*
+- **Organization:** Microsoft
+- **Source Type:** **Open-Source Documentation**
+- **Publication/Update Date:** Living documentation (accessed 2026-12-05)
+- **URL:** `https://microsoft.github.io/presidio/`
+- **Date Accessed:** `2026-12-05`
+- **Relevant Technical Findings:** Combines regex/checksum pattern recognizers with NLP entity recognition (`Analyzer` + `Anonymizer`), highlighting CPU/memory costs that require bounded inputs and backpressure in event pipelines.
+- **How It Influences SENTINEL:** Informed `FR-012`/`FR-013` layered PII detection, offset-preserving redaction (`05-data-requirements`), and `INV-006` realism boundaries.
+
+### `REF-017`: Apache Kafka Idempotence & Distributed Delivery Semantics
+- **Source Title:** *Apache Kafka Documentation – Message Delivery & Idempotence*
+- **Organization:** Apache Software Foundation
+- **Source Type:** **Open-Source Technical Documentation**
+- **Publication/Update Date:** Living documentation (accessed 2026-12-05)
+- **URL:** `https://kafka.apache.org/documentation/`
+- **Date Accessed:** `2026-12-05`
+- **Relevant Technical Findings:** Details at-least-once delivery behavior, sequence-numbered idempotent retries, and handling duplicate deliveries without side-effect duplication.
+- **How It Influences SENTINEL:** Reinforced `FR-003` (`INV-005` idempotency keys), `FR-005` (DLQ quarantine), `FR-007` (out-of-order turn reconciliation), and `NFR-005`/`NFR-023` (backpressure).
 
 ---
 
-## 2. Coverage Verification Across All 15 Required Research Topics
+## 2. Coverage Across All 15 Required Research Domains
 
-| # | Required Topic | Covering References |
+| # | Domain | Covering References |
 | :--- | :--- | :--- |
-| 1 | AI agent safety | `REF-002`, `REF-003`, `REF-005`, `REF-015` |
-| 2 | Voice-agent monitoring | `REF-001`, `REF-013` |
-| 3 | Conversation evaluation | `REF-013`, `REF-014` |
+| 1 | AI agent safety | `REF-002`, `REF-003`, `REF-005`, `REF-015`, `REF-015a` |
+| 2 | Voice-agent monitoring | `REF-001a`, `REF-001b`, `REF-013` |
+| 3 | Conversation evaluation | `REF-001b`, `REF-013`, `REF-014`, `REF-014a` |
 | 4 | Financial-services AI governance | `REF-001`, `REF-003`, `REF-011`, `REF-012` |
 | 5 | Sensitive data protection | `REF-004` (`LLM02`), `REF-006`, `REF-010`, `REF-016` |
-| 6 | Prompt injection | `REF-004` (`LLM01`), `REF-005` (`ASI01`), `REF-015` |
-| 7 | Unauthorized agent actions | `REF-004` (`LLM03`), `REF-005` (`ASI02`/`ASI03`), `REF-013` |
-| 8 | Audit logging | `REF-007`, `REF-010`, `REF-011` |
+| 6 | Prompt injection | `REF-004` (`LLM01`), `REF-005` (`ASI01`), `REF-015`, `REF-015a` |
+| 7 | Unauthorized agent actions | `REF-004` (`LLM03`), `REF-005` (`ASI02`/`ASI03`) |
+| 8 | Audit logging | `REF-007`, `REF-010a`, `REF-011` |
 | 9 | Human oversight | `REF-002`, `REF-011`, `REF-012` |
-| 10 | Distributed processing | `REF-007`, `REF-016` |
-| 11 | Scalable conversation ingestion | `REF-016` |
-| 12 | Performance measurement | `REF-007`, `REF-013`, `REF-014` |
-| 13 | Adversarial testing | `REF-002`, `REF-004`, `REF-015` |
-| 14 | AI model evaluation | `REF-002`, `REF-014` |
+| 10 | Distributed processing | `REF-007`, `REF-017` |
+| 11 | Scalable conversation ingestion | `REF-016`, `REF-017` |
+| 12 | Performance measurement | `REF-007`, `REF-013`, `REF-014a` |
+| 13 | Adversarial testing | `REF-002`, `REF-004`, `REF-015`, `REF-015a` |
+| 14 | AI model evaluation | `REF-002`, `REF-014`, `REF-014a` |
 | 15 | Observability | `REF-007`, `REF-008` |

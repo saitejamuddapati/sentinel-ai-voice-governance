@@ -1,65 +1,62 @@
 # 09 – Scalability and Performance Requirements
 
-**Document Purpose:** Rigorously analyze Yubi's **100,000 daily calls** scale requirement (`YUBI-001`), separate average arrival rates from peak concurrency, document missing upstream workload parameters, and define five distinct benchmark categories.
+**Document Purpose:** Analyze Yubi's **100,000 daily calls** scale requirement (`YUBI-001`), separate daily volume from concurrency, document missing workload parameters, and establish a single consistent set of provisional engineering baselines.
 
 ---
 
-## 1. Interpreting the 100,000 Daily Calls Target
+## 1. Authoritative Baseline & Mathematical Arrival-Rate Analysis
 
-Yubi specifies:
-> *"continuously audit autonomous voice agents operating at a scale of 100,000 daily calls against policy violations and safety breaches."*
+Yubi explicitly mandates:
+- **`YUBI-001`:** Continuous auditing at **100,000 daily calls**.
+- **`YUBI-008`:** One documented command building and running end-to-end on sample evaluation data within **3 minutes (180 seconds)**.
 
-### Mathematical Arrival-Rate Baseline
-$$\text{Average Arrival Rate} = \frac{100{,}000 \text{ calls}}{86{,}400 \text{ seconds/day}} \approx \mathbf{1.157 \text{ calls/second}} \approx \mathbf{69.4 \text{ calls/minute}} \approx \mathbf{4{,}167 \text{ calls/hour}}$$
+All other numeric figures below are **provisional engineering assumptions (`ASM-*`)** requiring Yubi confirmation (`OQ-012`, `OQ-013`).
 
-### Critical Architectural Distinction
-**100,000 calls per day does NOT mean 100,000 simultaneous calls.**
-- Even if calls occurred simultaneously in an extreme burst, concurrency depends on **call duration** (for live telephony) or **post-call audit processing time** (for SENTINEL's evaluation pipeline).
-- By **Little's Law** ($L = \lambda \cdot W$):
-  - For post-call auditing at average arrival rate $\lambda = 1.16\text{ calls/s}$ and provisional average audit processing time $W = 2\text{ s}$, mean in-flight audit concurrency is only **$L \approx 2.3$ concurrent evaluations**.
-  - However, real financial call centers (e.g., collections, EMI reminders, customer support in India `9:00 AM – 7:00 PM` IST) do **not** distribute traffic uniformly over 24 hours; traffic clusters in daytime peaks and campaign waves.
-  - Because actual peak burst factors and arrival curves are **unknown** (`OQ-012`), peak concurrency **cannot** be inferred solely from the 100,000/day number and must be parameterized via provisional scenarios (`ASM-007`).
+### Daily-to-Second Conversion
+$$\text{24-Hour Uniform Mean Arrival Rate} = \frac{100{,}000 \text{ calls}}{86{,}400 \text{ s}} \approx \mathbf{1.16 \text{ calls/second}} \quad (\approx 69.4 \text{ calls/min}, \; 4{,}167 \text{ calls/hr})$$
+
+$$\text{10-Hour Business-Day Distribution (`ASM-007`)} = \frac{100{,}000 \text{ calls}}{36{,}000 \text{ s}} \approx \mathbf{2.78 \text{ calls/second}}$$
+
+### Why 100,000 Calls/Day ≠ 100,000 Simultaneous Calls
+- **Daily volume is a cumulative throughput figure, not instantaneous concurrency.**
+- **Illustrative Little's Law Calculation ($L = \lambda \cdot \bar{W}$):**
+  - *Note:* Little's Law requires the **true arithmetic mean** service time $\bar{W}$—**never** the median (`P50`), because right-skewed LLM tail latencies make $\bar{W} > \text{P50}$.
+  - Purely for illustration, if an audit pipeline experienced an arrival rate of $\lambda = 1.16\text{ calls/s}$ and a hypothetical **arithmetic mean** audit service time of $\bar{W} = 2.0\text{ s}$, mean in-flight audit concurrency would be $L \approx 2.32\text{ concurrent evaluations}$ (or $L \approx 5.56$ at a 10-hour mean of $\lambda = 2.78\text{ calls/s}$).
+  - Because actual peak burst profiles and call-duration distributions are unknown (`OQ-012`, `OQ-013`), peak concurrency cannot be inferred from daily volume alone and must be bounded via stress scenarios (`ASM-007`, `ASM-020`).
 
 ---
 
-## 2. Unknown Workload Parameters Requiring Validation
+## 2. Unknown Workload Parameters & Provisional Assumptions
 
-The following parameters materially affect compute sizing, queue depth, token cost, and database throughput, and are currently **unknown** (`OQ-012`, `OQ-013`):
-
-| Missing Parameter | Why It Matters | Provisional Working Assumption (`ASM-*`) |
+| Missing Parameter (`OQ-012`, `OQ-013`) | Impact on SENTINEL | Provisional Engineering Assumption |
 | :--- | :--- | :--- |
-| **Average & P95 Call Duration** | Determines transcript length and token volume per call. | `ASM-008`: Mean 3–5 min (~20–40 turns); P95 ~10 min (~80–120 turns). |
-| **Maximum Transcript Size** | Drives request-size limits, chunking boundaries, and memory caps. | `ASM-009`: Hard cap e.g. 500 turns / 256 KB–1 MB text per call payload. |
-| **Average Turns per Call** | Impacts per-turn normalization, PII scanning, and evidence indexing cost. | `ASM-008`: ~25–30 turns mean. |
-| **Peak Arrival Rate / Burst Multiplier** | Determines worker pool elasticity and queue buffer capacity. | `ASM-007`: Daytime concentration + campaign bursts = **5× to 10×** daily mean (**~6 to 12 calls/s** sustained peak; short bursts up to **25 calls/s**). |
-| **Required Audit Completion SLA** | Determines whether synchronous/near-real-time SLAs or async post-call SLAs apply. | `ASM-010`: Async post-call audit completion within ≤ 30–60 s under normal load (`OQ-002`, `OQ-003`). |
-| **Number of Active Voice Agents & Policies** | Multiplies policy applicability matching and rule evaluations per call. | `ASM-011`: 5–50 active voice agents, 10–30 active policies per tenant. |
-| **LLM Tokens per Call** | Dominates AI inference latency and variable cost at 100k calls/day. | `ASM-015`: ~1,500–4,000 input tokens + ~300–600 output tokens per LLM-evaluated call. |
-| **Policy Evaluations per Call (Fan-Out)** | Evaluating 20 policies in 20 separate LLM calls (2M LLM calls/day) vs. bundled policy rubric or deterministic pre-filter (100k or fewer LLM calls/day) changes cost/latency by 20×. | `ASM-016`: **Tiered Hybrid Execution** — all deterministic rules run on 100% of calls; contextual AI runs in consolidated rubric batches (or selectively/completely per policy tier) to avoid 20× fan-out explosion. |
+| **Average & P95 Call Duration / Turns** | Determines transcript size & token consumption. | **`ASM-008`:** Mean 3–5 min (~25–40 turns); P95 ~10 min (~80–120 turns). |
+| **Maximum Synthetic Payload** | Drives validation limits (`413`), chunking, and worker RAM. | **`ASM-009`:** **500 turns / 1 MB** max payload (provisional). |
+| **Daytime & Stress Arrival Rates** | Determines queue buffer depth & worker elasticity. | **`ASM-007`:** 10h distribution ≈ **2.78 calls/s**; **5×–10× daily-mean stress** ≈ **6–12 calls/s**. |
+| **Short-Burst Stress Rate** | Tests transient campaign spike absorption & backpressure. | **`ASM-020`:** Separate short-burst stress scenario of **25 calls/s**. |
+| **Normal-Load Queue-to-Completion SLA** | Sets async queue latency expectation (`completed_at - accepted_at`). | **`ASM-010`:** Normal-load queue-to-completion **P95 ≤ 30 seconds** (provisional). |
+| **Active Voice Agents & Policies per Tenant** | Multiplies policy matching & evaluation fan-out. | **`ASM-019`:** **5–50 active voice agents**, **10–30 active policies** per tenant (provisional; resolves prior `ASM-011` collision). |
+| **LLM Tokens & Fan-Out per Call** | Dominates AI inference latency and cost at 100k/day. | **`ASM-015` / `ASM-016`:** ~1,500–4,000 input + ~300–600 output tokens; consolidated policy rubrics rather than N separate LLM calls per policy. |
 
 ---
 
 ## 3. Five Separated Performance & Scale Targets
 
-To avoid conflating local demo speed with enterprise daily capacity, SENTINEL separates five distinct performance dimensions:
-
-| Dimension | Authoritative vs. Provisional | Target / Definition | Measurement Method |
-| :--- | :--- | :--- | :--- |
-| **1. Sample Application Execution Target** | **`Yubi-Explicit` (`YUBI-008`)** | **≤ 180 seconds (3 minutes)** for one documented command to build/initialize and run SENTINEL end-to-end on the sample evaluation dataset. | Clean-environment wall-clock timer (`NFR-001`). |
-| **2. Sustained Daily Processing Capacity** | **`Yubi-Explicit` (`YUBI-001`)** | **100,000 calls/day** (**~1.16 calls/sec** 24h mean; **~2.78 calls/sec** if concentrated in a 10-hour business day). | Sustained worker-pool throughput benchmark over synthetic stream (`NFR-004`). |
-| **3. Peak Workload Capacity** | **`Assumption` (`ASM-007`)** | **10–25 calls/sec** burst ingestion absorbed via durable queue buffering & backpressure with zero dropped calls and bounded queue drain. | Burst load test (`NFR-005`, `TEST-009`). |
-| **4. Individual Audit Latency (Service Time)** | **`Assumption` (`ASM-012`, `ASM-013`)** | Track 1 (Normalization + PII + Deterministic): **P95 ≤ 50 ms**. Full Hybrid Audit (including Contextual AI): **P50 ≤ 2.0 s, P95 ≤ 5.0 s, P99 ≤ 10.0 s**. | Per-call span timing via OpenTelemetry (`NFR-002`, `NFR-003`). |
-| **5. Full Evaluation Completion Time (End-to-End Queue + Processing)** | **`Assumption` (`ASM-010`)** | Time from ingestion receipt (`accepted_at`) to terminal/review-queued status (`completed_at`): **P95 ≤ 30 s** under normal load; graceful queue drain during 10× burst. | End-to-end timestamp delta (`completed_at - accepted_at`). |
+| Dimension | Authoritative vs. Assumption | Target / Definition |
+| :--- | :--- | :--- |
+| **1. Sample Application Execution (`NFR-001`)** | **`Yubi-Explicit` (`YUBI-008`)** | **≤ 180 seconds (3 minutes)** end-to-end via one documented command. |
+| **2. Sustained Daily Processing (`NFR-004`)** | **`Yubi-Explicit` (`YUBI-001`)** + **`ASM-007`** | **100,000 calls/day** (~**1.16 calls/s** 24h mean; ~**2.78 calls/s** 10h business-day distribution). |
+| **3. Stress & Burst Workload (`NFR-005`)** | **`Assumption` (`ASM-007`, `ASM-020`)** | **6–12 calls/s** (5×–10× daily-mean stress) and **25 calls/s** short-burst stress absorbed via queue buffering & backpressure with zero dropped calls. |
+| **4. Individual Audit Service Time (`NFR-002`, `NFR-003`)** | **`Assumption` (`ASM-012`, `ASM-013`)** | Track 1 deterministic: **P95 ≤ 50 ms**. Full hybrid audit (when contextual AI runs): **P50 ≤ 2.0 s, P95 ≤ 5.0 s, P99 ≤ 10.0 s**. |
+| **5. Normal-Load Queue-to-Completion (`NFR-005`, `ASM-010`)** | **`Assumption` (`ASM-010`)** | Ingestion-to-terminal audit completion **P95 ≤ 30 seconds** under normal load. |
 
 ---
 
-## 4. Provisional Benchmark Scenarios (For Phase 1/2 Verification)
+## 4. Provisional Benchmark Scenarios (Phase 2–3 Verification)
 
-| Scenario | Workload Profile | Purpose |
+| Scenario | Workload Profile | Verification Goal |
 | :--- | :--- | :--- |
-| **BM-1: Challenge E2E Run** | Sample + adversarial evaluation batch (e.g., 100–500 calls) executed via one documented command. | Verifies `YUBI-008` (≤ 3 minutes) + invariant compliance (`TEST-003`). |
-| **BM-2: 10-Hour Business Day Steady State** | 100,000 calls compressed into 10h (~2.78 calls/sec) simulated across deterministic + mocked/tiered AI workers. | Verifies sustained throughput, DB write contention, and memory stability (`NFR-004`). |
-| **BM-3: Campaign Burst Spike** | 25 calls/sec burst for 5 minutes (7,500 calls) followed by recovery to baseline. | Verifies backpressure, rate limiting (`429` if exceeded), and queue drain without OOM (`NFR-005`, `NFR-023`). |
-| **BM-4: Adversarial Long-Transcript Stress** | Mixed 150-turn transcripts + malformed/oversized payloads + provider 429/503 faults. | Verifies chunking latency, token-budget caps, and `INV-009`/`INV-010` resilience. |
-
-*(All `ASM-*` numeric baselines above are working engineering assumptions and will be recalibrated once Yubi clarifies `OQ-002`, `OQ-012`, and `OQ-013`.)*
+| **BM-1: Challenge E2E Run** | Sample + unseen/adversarial evaluation suite via single command. | Proves `NFR-001` (≤ 180 s) & 100% invariant pass rate (`TEST-003`, `TEST-004`). |
+| **BM-2: 10-Hour Business-Day Sustained** | Synthetic stream at **~2.78 calls/s** equivalent (~100k calls over 10h). | Verifies `NFR-004` sustained throughput, store contention, & memory stability. |
+| **BM-3: 5×–10× Stress & 25/s Short Burst** | **6–12 calls/s** sustained stress + **25 calls/s** short burst spike. | Verifies `NFR-005` backpressure, normal **P95 ≤ 30 s** recovery, & zero OOM/drops. |
+| **BM-4: Adversarial & Fault Stress** | Up to **500-turn / 1 MB** calls (`ASM-009`) + malformed inputs + `429`/`503` provider faults. | Verifies `NFR-023` payload caps & `INV-009`/`INV-010` fail-closed resilience. |

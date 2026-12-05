@@ -3,105 +3,92 @@
 - **Project:** SENTINEL (`sentinel-ai-voice-governance`)
 - **Full Name:** Intelligent AI Voice Agent Safety, Compliance and Continuous Auditing Platform
 - **Challenge:** Yubi Engineering Campus Challenge — Problem Statement 4 (AI Voice Agent Safety & Invariant Verification)
-- **Phase:** Phase 0 – Requirements Discovery and Product Definition
-- **Status:** Baseline Draft (Pre-Architecture / Pre-Implementation)
+- **Phase:** Phase 0.1 – Requirements Discovery & Remediation Baseline
+- **Status:** Remediated Baseline (Pre-Architecture / Pre-Implementation)
 
 ---
 
 ## 1. Executive Problem Statement
 
-Autonomous AI voice agents operating in financial services execute high-stakes customer interactions—ranging from collections and loan servicing to customer support and payment guidance—at enterprise scale. Yubi's Problem Statement 4 (`YUBI-001`) establishes the core mandate:
+Autonomous AI voice agents operating in financial services execute high-stakes customer interactions—ranging from collections and loan servicing to onboarding and customer support—at enterprise scale. Yubi's Problem Statement 4 (`YUBI-001`) states:
 
 > *"Establish a rigorous validation framework to continuously audit autonomous voice agents operating at a scale of 100,000 daily calls against policy violations and safety breaches."*
 
-As financial institutions adopt conversational voice agents, failures cannot be evaluated solely via manual spot-checks or ad-hoc prompt reviews. At 100,000 calls/day, unmonitored conversational drift, prompt injection, hallucinated financial terms, unauthorized tool invocations, or unredacted sensitive data exposure create immediate regulatory, financial, and reputational risk.
-
-**SENTINEL** addresses this by acting as an **independent governance, validation, monitoring, and continuous auditing platform** for autonomous voice agents.
+At 100,000 calls/day, unmonitored conversational drift, prompt injection, hallucinated financial statements, unauthorized backend tool invocations, or unredacted sensitive data exposure create severe operational, financial, and compliance risk. **SENTINEL** addresses this challenge as an **independent AI-agent safety verification and invariant-auditing layer**.
 
 ---
 
-## 2. Core Product Identity & Non-Goals
+## 2. Product Positioning & Ecosystem Complementarity (Yubi / YuVerse Context)
+
+Publicly available Yubi / YuVerse product documentation describes two distinct conversational AI offerings (treated strictly as **vendor-published claims**, not independently verified facts; see `REF-001`, `REF-001a`, `REF-001b` in [13-research-and-reference-register.md](./13-research-and-reference-register.md)):
+
+| Product / Layer | Publicly Stated Role | Relationship to SENTINEL |
+| :--- | :--- | :--- |
+| **YuVoice** (`yuverse.ai/yuvoice`) | Conversational AI voice-agent runtime handling customer phone interactions, workflows, barge-in, and routing. | **Upstream System Under Audit:** SENTINEL evaluates conversations and tool-action logs emitted by YuVoice (or any other voice-agent platform). |
+| **YuCI** (`yuverse.ai/case-studies/yuci/call-monitoring`) | Conversation Intelligence platform focused on ASR transcription, call QA scoring, compliance monitoring, sentiment analysis, summaries, and agent coaching. | **Complementary Layer:** Generic CI tools optimize customer experience, call quality, and agent coaching. SENTINEL does **not** compete as another sentiment/coaching tool; it provides **agentic safety verification and invariant auditing**. |
+| **SENTINEL** | **Independent AI-Agent Safety Verification & Invariant-Auditing Platform.** | Sits independently beside voice agents and CI pipelines to verify safety invariants, tool authorization, spoken-vs-tool consistency, prompt-injection resistance, and policy/model provenance. |
+
+### SENTINEL's Differentiated Priorities
+1. **Unauthorized agent action detection** & **tool-call authorization verification** (`AgentAction` validation).
+2. **Spoken-response vs. tool-result consistency** (catching agents claiming actions succeeded when backend tools failed or were unauthorized).
+3. **Multi-turn manipulation detection** & **prompt injection resistance** (`INV-007`).
+4. **Deterministic safety invariants** that cannot be silenced by LLM evaluators (`INV-011`).
+5. **Evidence-grounded findings** supporting both utterance spans and absence-based compliance checks (`INV-003`).
+6. **Policy and model version provenance** (`INV-002`, `NFR-017`) and **explicit evaluator failure detection** (`INV-009`, `INV-010`).
+7. **Non-destructive historical verification** (preserving original live audit verdicts during policy replay, `INV-017`).
 
 | Dimension | SENTINEL Definition |
 | :--- | :--- |
-| **What SENTINEL IS** | An independent, external safety, policy-compliance, and invariant-verification auditing platform that ingests voice-agent conversations and tool-action records, evaluates them against versioned policies, extracts verifiable evidence, enforces safety invariants, and supports human review and auditability. |
-| **What SENTINEL IS NOT** | SENTINEL is **NOT** an AI voice chatbot, **NOT** an ASR/TTS media server, **NOT** a replacement for the upstream voice agent (e.g., YuVoice or any other voice runtime), and **NOT** an autonomous execution agent capable of mutating external customer accounts or financial ledgers. |
+| **What SENTINEL IS** | An independent AI-agent safety verification and invariant-auditing platform that ingests voice-agent transcripts, metadata, and tool-action records, enforces deterministic + contextual safety checks, binds findings to verifiable evidence, tracks failures honestly, and supports human oversight. |
+| **What SENTINEL IS NOT** | SENTINEL is **NOT** an AI voice chatbot, **NOT** an ASR/TTS media proxy, **NOT** a generic call-center sentiment/coaching dashboard, **NOT** a replacement for YuVoice or YuCI, and **NOT** an autonomous execution agent authorized to mutate customer accounts or block live calls inline. |
 
 ---
 
 ## 3. Provenance Taxonomy (Strict Requirement Hygiene)
 
-To prevent fabricated specifications during Phase 0, every requirement, constraint, and assumption across this discovery baseline is explicitly tagged with its origin:
+Every requirement, constraint, and assumption is explicitly tagged with its origin:
 
-1. **`Yubi-Explicit`**: Directly mandated by Yubi's Problem Statement 4 or official assignment rules.
-2. **`Derived-Guidance`**: Derived from authoritative engineering, security, privacy, observability, or financial AI governance frameworks (see [13-research-and-reference-register.md](./13-research-and-reference-register.md)).
-3. **`Proposed-Enhancement`**: Product capabilities proposed by the SENTINEL architecture team to make the platform production-grade and defensible.
-4. **`Assumption`**: Working engineering assumptions required to unblock design where upstream Yubi specifications are silent (tracked in [10-assumptions-and-open-questions.md](./10-assumptions-and-open-questions.md)).
-5. **`Open-Question`**: Unresolved items requiring Yubi clarification before production integration.
+1. **`Yubi-Explicit`**: Directly mandated by Yubi's Problem Statement 4 or official assignment rules (`YUBI-001`–`YUBI-012`).
+2. **`Derived-Guidance`**: Derived from authoritative security, privacy, observability, or AI governance frameworks (`REF-002`–`REF-017` in [13-research-and-reference-register.md](./13-research-and-reference-register.md)).
+3. **`Proposed-Enhancement`**: Product capabilities or architectural mechanisms proposed by the SENTINEL team.
+4. **`Assumption`**: Provisional working engineering baselines requiring validation (`ASM-001`–`ASM-020`).
+5. **`Open-Question`**: Unresolved items requiring Yubi clarification (`OQ-001`–`OQ-018`).
 
 ---
 
 ## 4. Authoritative Assignment Constraints
 
-The following constraints are binding across all phases (`YUBI-001` through `YUBI-012`):
-
 - **Workload Target (`YUBI-001`):** Continuous auditing designed for autonomous voice agents operating at 100,000 daily calls.
-- **Stack Flexibility (`YUBI-002`):** Any suitable technology stack may be used (intentionally **not** locked in Phase 0).
-- **AI Assistance Governance (`YUBI-003`):** AI development assistants are permitted, subject to a mandatory AI assistance audit log.
-- **Engineering Rigor (`YUBI-004`–`YUBI-009`):** Professional repository structure; automated tests demonstrating important invariants; strict prohibition of hardcoded or over-fitted solutions; resilience to unseen and adversarial inputs; pinned dependencies; and **one documented command** that builds and runs the solution end-to-end on sample evaluation data within **3 minutes**.
-- **Submission & Evaluation (`YUBI-010`–`YUBI-012`):** Exact Git commit SHA; `SUBMISSION.md` ≤ 800 words; evaluated on **Correctness (35%)**, **Software Engineering (25%)**, **Performance (20%)**, and **Technical Defence (20%)**.
+- **Stack Flexibility (`YUBI-002`):** Any suitable technology stack may be used (intentionally **not** locked in Phase 0/0.1).
+- **AI Assistance Audit (`YUBI-003`):** AI assistants permitted; `SUBMISSION.md` must include an **AI Assistance Audit Log** listing tools used and documenting at least one genuine AI-generated error, its diagnosis, and correction.
+- **Repository & Build (`YUBI-004`–`YUBI-009`):** Professional structure (`README.md`, `SUBMISSION.md`, `Dockerfile`/pinned build config, `src/`, `tests/`); automated invariant tests; no hardcoded/over-fitted logic; resilience to unseen/adversarial inputs; pinned dependencies; **one documented command** building and running end-to-end on sample data within **3 minutes**.
+- **Submission & Evaluation (`YUBI-010`–`YUBI-012`):** Exact Git commit SHA; `SUBMISSION.md` ≤ 800 words; scored on **Correctness (35%)**, **Software Engineering (25%)**, **Performance (20%)**, and **Technical Defence (20%)**.
 
-> **Source Document Inconsistency Note (`DOC-INC-001`, `DOC-INC-002`):** Page 2 of the source challenge document contains mismatched illustrative examples (referencing a Low-Latency Smart Order Router for Problem 4, and citing Problem 7 / Problem 10 despite only 5 problems existing). Per authoritative instructions, those Page 2 anomalies are explicitly excluded and documented in [10-assumptions-and-open-questions.md](./10-assumptions-and-open-questions.md).
+> **Source Document Inconsistency Note (`DOC-INC-001`, `DOC-INC-002`):** Assignment Page 2 contains a mismatched Problem 4 example ("Low-Latency Smart Order Router") and references non-existent Problems 7 and 10. Both are excluded (see [10-assumptions-and-open-questions.md](./10-assumptions-and-open-questions.md)).
 
 ---
 
-## 5. High-Level Conceptual Architecture (Phase 0 View)
+## 5. High-Level Conceptual Architecture & Orthogonal State Model
 
 ```mermaid
 flowchart LR
-    VA["Upstream Voice Agent Platforms<br/>(Transcripts + Metadata + Tool Logs)"] -->|"REST / Batch Ingestion<br/>(Idempotent, Tenant-Scoped)"| ING["Ingestion & Normalization Layer"]
-    ING -->|"Schema Validation,<br/>Turn Ordering, Completeness Check"| PII["Sensitive Data Protection<br/>(PII Detection & Redaction)"]
-    PII -->|"Sanitized Canonical<br/>Conversation Record"| DET["Hybrid Safety Evaluation Engine"]
+    VA["Upstream Voice Agent / CI Pipeline<br/>(Transcripts + Metadata + Agent Actions)"] -->|"REST / Batch Ingestion<br/>(Idempotent, Tenant-Scoped)"| ING["Ingestion & Normalization Layer"]
+    ING -->|"Turn Ordering +<br/>Coverage / Completeness Check"| PII["Sensitive Data Protection<br/>(PII Detection & Redaction)"]
+    PII -->|"Redacted Canonical<br/>Conversation Record"| DET["Hybrid Safety Verification Engine"]
     POL["Versioned Policy Registry"] --> DET
-    DET -->|"Track 1: Deterministic Rules<br/>& Invariant Checks"| AGG["Risk Scoring, Evidence Binding<br/>& Classification"]
+    DET -->|"Track 1: Deterministic Invariants<br/>& Tool Authorization Checks"| AGG["Verdict, Evidence Binding &<br/>Severity/Confidence Classifier"]
     DET -->|"Track 2: Contextual AI Evaluator<br/>(Untrusted Data Isolation + Schema Gate)"| AGG
-    AGG -->|"Confirmed / Suspected Violations<br/>or Escalations"| INC["Incident & Human Review Queue"]
+    AGG -->|"Violations / Escalations /<br/>Evaluator Failures"| INC["Incident & Human Review Queue"]
     AGG -->|"Immutable Event Record"| AUD["Append-Only Audit Trail"]
     INC -->|"Reviewer Decisions"| AUD
-    POL -->|"Updated Policy Version"| REP["Historical Policy Replay"]
+    POL -->|"Updated Policy Version"| REP["Non-Destructive Historical Replay"]
     AUD --> REP
-    DET --> OBS["Observability & Analytics<br/>(Traces, Metrics, Structured Logs)"]
+    DET --> OBS["OpenTelemetry Observability<br/>(Traces, Metrics, Scrubbed Logs)"]
 ```
 
-*(Note: Conceptual diagram only; technology components and runtime boundaries will be designed in Phase 1.)*
-
----
-
-## 6. Key Design Principles Governing SENTINEL
-
-1. **Defense-in-Depth (Deterministic + Contextual):** Critical rules (e.g., prohibited promises, missing disclosures, unauthorized tool calls, PII leakage) must be checked deterministically and must never be silently overridden by an LLM evaluator (`INV-011`).
-2. **Untrusted Input Isolation:** Conversation transcripts and tool arguments are strictly **untrusted data** (`INV-007`). Evaluators must never treat transcript text as system instructions or grant LLMs authority to trigger external side effects (`INV-013`).
-3. **Fail-Closed / Honest Status Accounting:** Evaluation failures, timeouts, or schema errors must never be recorded as `SAFE` (`INV-009`, `INV-010`). Incomplete transcripts must be flagged explicitly (`INV-014`).
-4. **Evidence-Grounded Explainability:** Every finding must cite exact turn/action evidence references and the exact policy version applied (`INV-002`, `INV-003`).
-5. **Severity vs. Confidence Separation:** *Severity* measures potential business/safety/regulatory harm; *Confidence* measures evaluator reliability. Uncalibrated LLM self-reported confidence scores are never treated as statistically calibrated probabilities.
-6. **Tenant & Object Isolation:** Multi-tenant isolation and object-level authorization prevent cross-tenant exposure (`INV-004`, OWASP `API1:2023`).
-7. **Post-Call Primary MVP, Streaming-Ready Schema:** Because raw audio and real-time voice interception APIs are unconfirmed (`OQ-001`, `OQ-002`, `OQ-003`), the initial MVP focuses on post-call transcripts and tool-action logs while maintaining an event-ready canonical model for future incremental/streaming ingestion.
-
----
-
-## 7. Phase 0 Document Map
-
-- [01-scope-and-boundaries.md](./01-scope-and-boundaries.md) — MoSCoW analysis of all 20 proposed capabilities, MVP vs. future vs. excluded scope.
-- [02-stakeholders-and-user-journeys.md](./02-stakeholders-and-user-journeys.md) — Role evaluation (MVP vs. post-MVP) and 9 end-to-end user journeys.
-- [03-functional-requirements.md](./03-functional-requirements.md) — `FR-001`..`FR-042` across 12 functional domains.
-- [04-non-functional-requirements.md](./04-non-functional-requirements.md) — `NFR-001`..`NFR-024` across 12 quality attributes.
-- [05-data-requirements-and-domain-model.md](./05-data-requirements-and-domain-model.md) — Input payload contracts (mandatory/optional/unknown) and 17 conceptual entities.
-- [06-safety-invariants-and-policy-requirements.md](./06-safety-invariants-and-policy-requirements.md) — `INV-001`..`INV-018` enforcement, testing, and failure behavior + policy lifecycle.
-- [07-security-privacy-and-threat-model.md](./07-security-privacy-and-threat-model.md) — `SEC-001`..`SEC-020`, STRIDE/OWASP threat model, adversarial scenarios.
-- [08-testing-and-evaluation-strategy.md](./08-testing-and-evaluation-strategy.md) — `TEST-001`..`TEST-020`, 11 test layers, metrics, anti-leakage dataset design.
-- [09-scalability-and-performance-requirements.md](./09-scalability-and-performance-requirements.md) — 100k/day arrival rate math, peak unknowns, 5 separated benchmark targets.
-- [10-assumptions-and-open-questions.md](./10-assumptions-and-open-questions.md) — `ASM-001`..`ASM-018`, `OQ-001`..`OQ-018`, source document inconsistencies.
-- [11-risk-register.md](./11-risk-register.md) — `RISK-001`..`RISK-018` with severity, likelihood, and mitigations.
-- [12-yubi-requirement-traceability.md](./12-yubi-requirement-traceability.md) — Master traceability matrix linking every ID (`YUBI-*`, `FR-*`, `NFR-*`, `SEC-*`, `INV-*`, `TEST-*`).
-- [13-research-and-reference-register.md](./13-research-and-reference-register.md) — Structured findings from 16 authoritative references across 15 domains.
-- [14-glossary.md](./14-glossary.md) — Standardized terminology across all Phase 0 artifacts.
+### Orthogonal State Model (Enforced Across All Documents)
+SENTINEL separates four independent state dimensions so that pipeline failures or missing data are never conflated with safe behavior:
+1. **Processing Status:** `INGESTED` → `NORMALIZED` → `EVALUATING` → `COMPLETED` | `COMPLETED_DEGRADED` | `FAILED` | `QUARANTINED_DLQ` | `EVALUATION_INTEGRITY_ERROR`.
+2. **Assessment Verdict:** `NO_VIOLATION_DETECTED` | `VIOLATION_DETECTED` | `UNCERTAIN` | `NOT_EVALUATED` *(never `SAFE` — avoids implying an absolute mathematical guarantee; fail-closed applies to audit outcomes and never blocks upstream live customer calls)*.
+3. **Coverage / Completeness Status:** `COMPLETE` | `TRANSCRIPT_INCOMPLETE` | `ACTIONS_UNAVAILABLE` | `UNSUPPORTED_LANGUAGE`.
+4. **Incident / Human Review Status:** `OPEN` → `IN_REVIEW` → `CONFIRMED` | `FALSE_POSITIVE` | `ESCALATED` | `RESOLVED`.

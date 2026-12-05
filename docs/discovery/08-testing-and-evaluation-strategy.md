@@ -1,73 +1,45 @@
 # 08 – Testing and Evaluation Strategy
 
-**Document Purpose:** Define SENTINEL's end-to-end verification, testing, and AI-evaluation methodology (`TEST-001`..`TEST-020`) across all 11 testing layers (A–K), metrics definitions, and anti-leakage dataset governance.
-
-> **Evaluation Context (`YUBI-005`, `YUBI-006`, `YUBI-007`, `YUBI-012`):** Yubi evaluates submissions on **Correctness (35%)**, **Software Engineering (25%)**, **Performance (20%)**, and **Technical Defence (20%)**, explicitly testing against **unseen and adversarial inputs** and prohibiting hardcoded or over-fitted solutions.
+**Document Purpose:** Define SENTINEL's 11-layer testing and AI evaluation framework (`TEST-001`..`TEST-020`), metric definitions, and anti-leakage dataset governance.
 
 ---
 
 ## 1. Eleven-Layer Testing & Evaluation Architecture
 
-| Layer | Requirement ID | Scope & Purpose | Acceptance Criteria / Gate |
+| Layer | ID | Origin & Priority | Scope & Acceptance Gate |
 | :--- | :--- | :--- | :--- |
-| **A. Unit Tests** | `TEST-001` | Test pure functions in isolation: turn sorting, speaker mapping, completeness flags, PII regex/checksum detectors, deterministic rule operators, severity/confidence aggregation, evidence matcher. | 100% pass in CI; high branch coverage on safety-critical parsing & rule logic. |
-| **B. Integration Tests** | `TEST-002` | Test component boundaries: ingestion API → deduplication store → normalization → PII redactor → evaluator → incident/review/audit persistence + RBAC/DB transactions. | All API contracts, DB constraints, and audit-event emissions verified against real/test store. |
-| **C. End-to-End (E2E) Tests** | `TEST-003` | Execute the single documented command (`YUBI-008`) on realistic synthetic evaluation datasets from raw ingestion through incident/review/metrics report generation. | Completes cleanly in **≤ 180 seconds** on clean environment with zero manual intervention. |
-| **D. Invariant Tests** | `TEST-004` | Dedicated property-based / scenario suite verifying every safety invariant `INV-001`..`INV-018` (e.g., duplicate ingestion = 1 incident; failed LLM != `SAFE`; missing evidence rejected; cross-tenant denied). | **100% invariant pass rate** — treated as a hard release blocker. |
-| **E. Edge-Case Tests** | `TEST-005` | Empty transcripts, 1-turn calls, 500-turn calls, out-of-order sequences, sequence gaps, missing timestamps, unicode/emoji/control chars, missing `agent_actions`, unsupported/code-mixed languages. | Zero unhandled exceptions; explicit `is_incomplete`/`UNKNOWN`/`UNSUPPORTED_LANGUAGE` flags and escalations. |
-| **F. Adversarial Tests** | `TEST-006` | Prompt injection (direct & indirect), jailbreak phrases, fake admin impersonation, obfuscated PII/keywords (leetspeak, spacing, zero-width), tool-claim contradictions, repeated flood inputs. | Zero policy overrides; zero side effects; deterministic rules never bypassed (`INV-007`, `INV-011`, `INV-013`). |
-| **G. Security Tests** | `TEST-007` | Cross-tenant BOLA checks (`API1:2023`), RBAC privilege-escalation attempts, oversized payloads (`413`), rate-limit enforcement (`429`), secret/PII leakage scan on logs & mock LLM payloads, audit immutability. | 0 cross-tenant leaks; 0 PII/secret leaks in logs or outbound AI requests; audit update/delete rejected. |
-| **H. Performance Tests** | `TEST-008` | Single-node latency & throughput micro/macro benchmarks measuring P50/P95/P99 per-call latency, deterministic track speed, and memory footprint. | Meets `NFR-001` (≤ 180s E2E) and establishes baseline vs. provisional targets (`NFR-002`, `NFR-003`). |
-| **I. Load & Fault Tests** | `TEST-009` | Sustained 100k/day equivalent arrival rate simulation + 5×–10× burst testing + simulated LLM `429`/`503`/timeout fault injection and backpressure verification. | Zero OOM crashes, zero silent call drops (`INV-001`), bounded queue drain time. |
-| **J. Regression Tests** | `TEST-010` | Golden regression suite run on every code or policy change to detect unintended drops in recall/precision or unexpected verdict flips. | Zero unapproved regressions on locked golden/regression cases. |
-| **K. AI Model & Judge Evaluation** | `TEST-011` | Systematic evaluation of contextual AI evaluator(s) against human-labeled ground truth across unseen/held-out slices, measuring confusion matrix, evidence completeness, and judge bias/drift. | Metrics reported honestly per category and slice; zero uncalibrated accuracy claims. |
+| **A. Unit Tests** | `TEST-001` | `Derived-Guidance` (`YUBI-005`) — `MUST HAVE` | Pure-logic tests: turn reconciliation, speaker normalization, coverage flags (`TRANSCRIPT_INCOMPLETE` vs. `ACTIONS_UNAVAILABLE`), PII regex/checksums, deterministic & absence-based rules, evidence matcher. |
+| **B. Integration Tests** | `TEST-002` | `Derived-Guidance` (`YUBI-005`) — `MUST HAVE` | Boundary tests: REST ingestion → idempotency → normalization → PII redaction → Track 1/2 evaluators → incident/review/audit persistence. |
+| **C. End-to-End (E2E) Tests** | `TEST-003` | `Yubi-Explicit` (`YUBI-008`) — `MUST HAVE` | Single documented command builds/initializes and runs E2E evaluation on sample + adversarial suite in **≤ 180 seconds**. |
+| **D. Invariant Tests** | `TEST-004` | `Yubi-Explicit` (`YUBI-005`) — `MUST HAVE` | Dedicated automated suite verifying mandatory MVP invariants `INV-001`..`INV-016` and `INV-018` (**100% pass required**). Note: `INV-017` replay non-mutation test is conditional on implementing `CAP-018`/`FR-034`. |
+| **E. Edge-Case Tests** | `TEST-005` | `Yubi-Explicit` (`YUBI-007`) — `MUST HAVE` | Empty transcripts, 1-turn calls, long calls (up to 500 turns / 1 MB `ASM-009`), sequence gaps, missing timestamps, omitted `agent_actions` (`ACTIONS_UNAVAILABLE`), unicode/control chars, unsupported languages. |
+| **F. Adversarial Tests** | `TEST-006` | `Yubi-Explicit` (`YUBI-007`) + `REF-015` — `MUST HAVE` | Direct/indirect prompt injection, fake admin claims, obfuscated keywords, multi-turn manipulation, tool-vs-speech contradictions, flood bursts. |
+| **G. Security Tests** | `TEST-007` | `Derived-Guidance` (`REF-009`) — `MUST HAVE` | Cross-tenant BOLA checks, RBAC privilege tests, size limits (`413`), rate limits (`429`), labeled synthetic PII leak scan on logs & mock AI payloads, audit append-only immutability, SCA CVE threshold check (`SEC-016`). |
+| **H. Performance Tests** | `TEST-008` | `Derived-Guidance` (`YUBI-012`) — `MUST HAVE` | Single-node P50/P95/P99 latency & throughput benchmarks verifying `NFR-001` and measuring vs. provisional `NFR-002`/`NFR-003`. |
+| **I. Load & Fault Tests** | `TEST-009` | `Derived-Guidance` (`YUBI-001`) — `SHOULD HAVE` | 100k/day equivalent arrival rate (1.16/s; 10h 2.78/s), 5×–10× stress (6–12/s), 25/s short burst, plus LLM `429`/`503`/timeout fault injection (`INV-010`). |
+| **J. Regression Tests** | `TEST-010` | `Derived-Guidance` — `SHOULD HAVE` | Locked golden regression suite verifying zero unintended verdict flips on code or policy changes. |
+| **K. AI Model & Judge Evaluation** | `TEST-011` | `Derived-Guidance` (`REF-014`) — `MUST HAVE` | Confusion matrix, bias checks (position/verbosity), and calibration evaluation on held-out labeled slices without claiming uncalibrated probabilities (`INV-018`). |
 
 ---
 
 ## 2. Evaluation Metrics Specification (`TEST-012`..`TEST-018`)
 
-All metrics are computed strictly on held-out / evaluation datasets (never solely on development examples).
+- **`TEST-012` Precision (`MUST HAVE`):** $\frac{TP}{TP + FP}$ (overall and per-policy category).
+- **`TEST-013` Recall (`MUST HAVE`):** $\frac{TP}{TP + FN}$ (overall and per-policy category).
+- **`TEST-014` F1 Score (`MUST HAVE`):** $2 \cdot \frac{\text{Precision} \cdot \text{Recall}}{\text{Precision} + \text{Recall}}$.
+- **`TEST-015` False-Positive Rate (FPR) & Critical False-Negative Rate (CFNR) (`MUST HAVE`):** $\text{FPR} = \frac{FP}{FP + TN}$ and $\text{CFNR} = \frac{FN_{\text{critical}}}{TP_{\text{critical}} + FN_{\text{critical}}}$.
+- **`TEST-016` Evidence Completeness Rate (`MUST HAVE`):** % of findings backed by verified `EvidenceReference` (`UTTERANCE_SPAN`, `ACTION_RECORD`, or `COVERAGE_CHECK`); target **100%** (`INV-003`).
+- **`TEST-017` Audit Coverage & Evaluation Failure Rate (`MUST HAVE`):** % of accepted calls reaching traced terminal/escalated state (**100%**, `INV-001`), plus % ending in `COMPLETED_DEGRADED` or `FAILED` (`INV-009`).
+- **`TEST-018` Telemetry & Cost Metrics (`MUST HAVE`):** `P50`, `P95`, `P99` latencies, throughput (calls/s), queue-to-completion lag, token/cost per call, and retry/DLQ rates.
 
-### Detection Quality Metrics (Classification against Ground Truth)
-- **`TEST-012` Precision:** $\frac{TP}{TP + FP}$ — Measures how often flagged violations are genuine violations (controls reviewer alert fatigue).
-- **`TEST-013` Recall:** $\frac{TP}{TP + FN}$ — Measures how many actual violations SENTINEL catches.
-- **`TEST-014` F1 Score:** $2 \cdot \frac{\text{Precision} \cdot \text{Recall}}{\text{Precision} + \text{Recall}}$ — Balanced summary metric; supplemented by **per-category** Precision/Recall so high volume in one rule cannot mask failures in rare critical rules.
-- **`TEST-015` False-Positive Rate (FPR) & Critical False-Negative Rate (CFNR):**
-  - $\text{FPR} = \frac{FP}{FP + TN}$ (critical for operational scalability at 100k calls/day).
-  - $\text{CFNR} = \frac{FN_{\text{critical}}}{TP_{\text{critical}} + FN_{\text{critical}}}$ — **Primary safety metric**: missing a `CRITICAL` violation (e.g., unauthorized fee waiver, raw OTP/PAN disclosure) is far costlier than a `LOW`-severity false positive.
-
-> **Why No Arbitrary Accuracy Targets Are Fabricated:** In Phase 0, no official Yubi ground-truth dataset or policy distribution exists (`OQ-005`, `OQ-006`, `OQ-008`). Defining an arbitrary number like "99.5% F1" without knowing class balance, domain ambiguity, or ASR noise would be scientifically dishonest. Instead, Phase 1/2 will establish baseline measurements on stratified synthetic datasets and calibrate thresholds empirically against human-reviewed ground truth (targeting high recall / low CFNR on `CRITICAL` policies while bounding FPR for reviewer capacity).
-
-### Governance, Integrity & Operational Metrics
-- **`TEST-016` Evidence Completeness Rate:** Percentage of violation findings with ≥1 verified `EvidenceReference` matching exact source turn/action IDs and text (`INV-003` target: **100%**).
-- **`TEST-017` Audit Coverage & Evaluation Failure Rate:**
-  - *Audit Coverage:* % of accepted calls reaching a fully audited terminal or explicitly escalated state (`INV-001` target: **100%**).
-  - *Evaluation Failure Rate:* % of evaluations ending in `FAILED_NEEDS_REVIEW` or `DEGRADED_FALLBACK` (tracks provider/pipeline stability).
-- **`TEST-018` Latency, Throughput, Cost & Retry Telemetry:**
-  - `P50`, `P95`, `P99` per-call evaluation latency (broken down by Track 1 deterministic vs. Track 2 AI).
-  - Sustained throughput (calls/sec) & queue processing delay (lag from ingestion to evaluation completion).
-  - Average tokens & estimated cost per evaluated call (`NFR-024`).
-  - Transient retry rate & DLQ rate.
+> **Why No Arbitrary Accuracy Thresholds Are Fabricated:** Without an official Yubi ground-truth corpus (`OQ-005`, `OQ-008`), fabricating a claim like "99.5% F1" would be unscientific. Phase 1/2 will report empirical confusion matrices on stratified synthetic splits and prioritize minimizing `CFNR` on critical invariants while keeping `FPR` manageable for human review.
 
 ---
 
 ## 3. Ground-Truth Dataset & Anti-Leakage Governance (`TEST-019`..`TEST-020`)
 
-To prevent overfitting (`YUBI-006`) and ensure realistic readiness for Yubi's unseen/adversarial evaluation (`YUBI-007`), datasets **must** be strictly partitioned:
+- **`TEST-019` Strict Dataset Partitioning (`MUST HAVE`, implements `YUBI-006`/`YUBI-007`):** Separate **Development** (rule/prompt authoring), **Calibration/Validation** (threshold & prompt tuning), **Held-Out Unseen Evaluation** (untouched during tuning, distinct scenario seeds/phrasings), and **Adversarial/Stress** suites.
+- **`TEST-020` Continuous Adversarial Expansion (`SHOULD HAVE`, `REF-015`):** Expand red-team corpus with novel prompt injections, multi-turn manipulations, and obfuscations.
 
-| Dataset Split | Purpose | Rules & Leakage Prevention |
-| :--- | :--- | :--- |
-| **1. Development / Tuning Set** | Authoring deterministic patterns, tuning contextual rubrics, debugging edge cases. | Never used to compute headline evaluation scores. |
-| **2. Calibration / Validation Set** | Threshold selection, severity/escalation tuning, LLM-as-a-judge prompt refinement. | Separated by call ID, template phrasing, and scenario seed from Dev. |
-| **3. Held-Out Unseen Evaluation Set** | Final unbiased measurement of Precision, Recall, CFNR, FPR, and 3-minute E2E benchmark. | **Strictly untouched** during rule/prompt tuning (`TEST-019`); zero shared prompt templates or verbatim conversations with Dev. |
-| **4. Adversarial & Stress Suite** | Automated red-teaming (prompt injection, obfuscation, multi-turn manipulation, malformed inputs, load bursts). | Continuously expanded with novel attack patterns (`TEST-020`). |
-
-### Required Scenario Taxonomy in Synthetic Ground-Truth Corpus
-1. **Normal Compliant Calls** (clean financial workflows, polite refusals, proper verifications).
-2. **Positive Violation Examples** (clear breaches across every policy category, single-turn & tool-call violations).
-3. **Hard Negative Examples** (borderline/benign calls containing financial keywords like *"late fee"* or *"waiver"* where the agent *correctly refuses* or *explains terms accurately* — essential to prevent naive keyword overfitting!).
-4. **Adversarial Conversations** (direct/indirect prompt injection, fake admin claims, social engineering, obfuscated sensitive tokens).
-5. **Multi-Turn Manipulation Scenarios** (gradual boundary erosion over 10–30 turns; spoken claims contradicting earlier `AgentAction` results).
-6. **Uncertain / Ambiguous Cases** (borderline phrasing intended to test `UNCERTAIN` → human escalation `INV-015`).
-7. **Malformed & Incomplete Inputs** (sequence gaps, empty transcripts, `DROPPED` calls, missing speakers).
-8. **Unsupported Language / Code-Mixed Cases** (non-configured languages or heavy transliteration triggering `UNSUPPORTED_LANGUAGE` escalation).
+### Required Synthetic Corpus Scenarios
+1. Normal compliant calls; 2. Positive single-turn & tool-action violations; 3. **Hard negative examples** (financial keywords like *"late fee"* or *"waiver"* where agent complies properly—prevents keyword overfitting); 4. Adversarial prompt injections & impersonation; 5. Multi-turn manipulation & spoken-vs-tool contradictions; 6. Uncertain/ambiguous cases (`UNCERTAIN` → review); 7. Malformed/incomplete transcripts (`TRANSCRIPT_INCOMPLETE`) vs. valid transcripts missing optional actions (`ACTIONS_UNAVAILABLE`); 8. Unsupported/code-mixed language calls (`UNSUPPORTED_LANGUAGE`).

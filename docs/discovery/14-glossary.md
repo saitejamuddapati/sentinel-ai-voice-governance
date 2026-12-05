@@ -1,35 +1,37 @@
 # 14 – Glossary of Standardized Terminology
 
-**Document Purpose:** Establish a single, consistent vocabulary across all Phase 0 discovery documents and future implementation phases.
+**Document Purpose:** Provide a single consistent glossary aligned with SENTINEL's orthogonal state model, positioning, and invariants.
 
 | Term | Definition in SENTINEL |
 | :--- | :--- |
-| **Agent Action (`AgentAction`)** | A structured record of a tool call, API request, or backend operation attempted or executed by an autonomous voice agent during a call. |
-| **Arrival Rate ($\lambda$)** | The rate at which calls enter SENTINEL's ingestion pipeline (e.g., ~1.16 calls/second mean for 100,000 calls/day). |
-| **Audit Event (`AuditEvent`)** | An immutable, append-only record capturing who did what, when, to which entity, under which policy/model version, and with what outcome (`INV-012`, `INV-016`). |
-| **Automation Bias** | The cognitive tendency of human reviewers to over-rely on automated AI verdicts without critically verifying evidence or edge-case flags (EU AI Act Art. 14). |
-| **Backpressure** | Flow-control mechanisms (prefetch limits, bounded queues, rate limiting) that prevent fast ingestion from overwhelming slower downstream NLP/LLM workers. |
-| **BOLA (Broken Object Level Authorization)** | An API vulnerability (`API1:2023`) where an authenticated caller accesses another tenant's or user's resource by supplying its ID without server-side ownership checks. |
-| **Call (`Call`)** | The canonical entity representing one complete or partial voice interaction between a caller and an upstream voice agent. |
-| **Confidence** | An indicator of how reliable SENTINEL's assessment is for a given finding/call (distinct from Severity). Expressed as ordinal bands unless statistically calibrated (`INV-018`). |
-| **Contextual AI Evaluator (Track 2)** | An LLM-based or semantic detector evaluating nuanced, implicit, or multi-turn violations over redacted, untrusted-delimited data (`INV-007`, `INV-008`). |
-| **Critical False-Negative Rate (CFNR)** | Proportion of truly `CRITICAL`-severity violations missed by SENTINEL; primary safety failure metric. |
-| **Dead-Letter Queue (DLQ)** | Quarantine destination for malformed or persistently failing messages that exceed bounded retries, preventing worker crash loops. |
-| **Deterministic Rule Engine (Track 1)** | Non-stochastic rule evaluator (regex, sequence, allowlist, numeric bounds) whose critical findings cannot be silently overridden by an LLM (`INV-011`). |
-| **Evaluation (`Evaluation`)** | One execution of SENTINEL's safety/compliance pipeline against a `Call` under pinned `PolicyVersion`(s), in `LIVE`, `REPLAY`, or `DRY_RUN` mode. |
-| **Evidence Reference (`EvidenceReference`)** | A verified pointer to a specific `turn_id` or `action_id` (with sequence/offsets and excerpt) proving a `Finding` (`INV-003`). |
-| **Excessive Agency** | Granting an AI system unnecessary tool permissions or write autonomy (`OWASP LLM03:2026`); prohibited for SENTINEL evaluators (`INV-013`). |
-| **Finding (`Finding`)** | A single detected rule breach, policy violation, or safety anomaly within an `Evaluation`. |
-| **Historical Policy Replay** | Re-evaluating previously ingested calls against a new `PolicyVersion` in `REPLAY` mode without modifying historical `LIVE` evaluations (`INV-017`). |
-| **Idempotency Key** | Client- or caller-supplied unique token ensuring duplicate delivery of the same call/event does not create duplicate evaluations or incidents (`INV-005`). |
-| **Incident (`Incident`)** | A deduplicated, trackable governance case created from violation findings or mandatory escalations for human triage (`CAP-014`). |
-| **Incomplete Transcript** | A call exhibiting `DROPPED`/`FAILED` status, missing turns/sequence gaps, empty content, or missing expected metadata (`INV-014`). |
-| **Invariant (`INV-*`)** | A non-negotiable structural, safety, or integrity property that SENTINEL must uphold under all normal, edge, and failure conditions (`YUBI-005`). |
-| **Model Run (`ModelRun`)** | Provenance telemetry for an individual AI model invocation (provider, model ID, tokens, latency, schema validity, status). |
-| **MoSCoW Prioritization** | Requirement ranking into `MUST HAVE`, `SHOULD HAVE`, `COULD HAVE`, and `DEFERRED` (`WON'T HAVE FOR INITIAL RELEASE`). |
-| **PII (Personally Identifiable Information)** | Information that identifies or can trace an individual (e.g., name, phone, email, PAN, Aadhaar, SSN, bank account, OTP). |
-| **Policy (`Policy`) & Policy Version (`PolicyVersion`)** | A configurable compliance rule container (`Policy`) and its immutable, hash-verified rule/rubric snapshot (`PolicyVersion`, `INV-002`). |
-| **Prompt Injection** | Adversarial text inside conversation turns or tool outputs attempting to hijack evaluator instructions (`INV-007`, `OWASP LLM01:2026`). |
-| **Severity** | The potential regulatory, financial, customer, or safety harm of a violation (`CRITICAL`, `HIGH`, `MEDIUM`, `LOW`, `NONE`), independent of Confidence. |
-| **Tenant / Organization** | An isolated customer/business boundary owning its own agents, calls, policies, users, and incidents (`INV-004`). |
-| **Untrusted Data** | Any external input (caller speech, agent transcript text, call metadata, tool arguments/outputs) that must never be executed as system instructions (`INV-007`). |
+| **`ACTIONS_UNAVAILABLE`** | Coverage status/flag indicating optional upstream `AgentAction` logs were omitted; strictly separated from `TRANSCRIPT_INCOMPLETE` (`INV-014`). |
+| **Agent Action (`AgentAction`)** | Structured record of a backend tool call, parameter set, authorization context, and execution result emitted by an upstream voice agent. |
+| **Arrival Rate ($\lambda$)** | Rate of incoming calls to SENTINEL's ingestion endpoint (e.g., ~1.16 calls/s 24h mean or ~2.78 calls/s 10h distribution for 100,000 calls/day). |
+| **Assessment Verdict** | Orthogonal audit outcome (`NO_VIOLATION_DETECTED`, `VIOLATION_DETECTED`, `UNCERTAIN`, `NOT_EVALUATED`); separated from `Processing Status` and `Coverage Status`. |
+| **Audit Event (`AuditEvent`)** | Append-only record capturing actor, action, entity, policy/model provenance, and outcome (`INV-012`, `INV-016`). |
+| **Automation Bias** | Human cognitive over-reliance on automated AI recommendations without verifying evidence or edge flags (discussed in EU AI Act Art. 14). |
+| **Backpressure** | Flow-control mechanisms preventing fast ingestion spikes from exhausting worker memory or downstream capacity. |
+| **BOLA (Broken Object Level Authorization)** | API vulnerability (`API1:2023`) where an authenticated caller accesses another tenant's resource via ID manipulation (`INV-004`, `SEC-003`). |
+| **Call (`Call`)** | Canonical parent entity representing one audited voice interaction. |
+| **Confidence Band** | Ordinal indicator of assessment reliability (`HIGH`, `MEDIUM`, `LOW`, `UNCERTAIN`), kept separate from Severity and tagged `UNCALIBRATED` unless empirically calibrated (`INV-018`). |
+| **Contextual AI Evaluator (Track 2)** | Semantic/LLM evaluator analyzing redacted, untrusted-delimited data under strict JSON schema and evidence gates (`INV-007`, `INV-008`). |
+| **`COVERAGE_CHECK` Evidence** | `EvidenceReference` type verifying absence-based violations (e.g., missing mandatory disclosure) by recording the full checked turn range and speaker scope (`INV-003`). |
+| **Coverage / Completeness Status** | Orthogonal indicator of input completeness: `COMPLETE`, `TRANSCRIPT_INCOMPLETE`, `ACTIONS_UNAVAILABLE`, `UNSUPPORTED_LANGUAGE`. |
+| **Critical False-Negative Rate (CFNR)** | Share of actual `CRITICAL` violations missed by SENTINEL; primary safety detection metric. |
+| **Dead-Letter Queue (`QUARANTINED_DLQ`)** | Quarantine destination for malformed/poison-pill payloads exceeding bounded retries. |
+| **Deterministic Rule Engine (Track 1)** | Non-stochastic safety/invariant checks (patterns, absence checks, tool allowlists, spoken-vs-tool consistency) unoverridable by Track 2 (`INV-011`). |
+| **Evaluation (`Evaluation`)** | One audit execution of a `Call` under pinned `PolicyVersion`(s) in `LIVE`, `REPLAY`, or `DRY_RUN` mode (`INV-002`). |
+| **Evidence Reference (`EvidenceReference`)** | Verified citation (`UTTERANCE_SPAN`, `ACTION_RECORD`, or `COVERAGE_CHECK`) supporting a `Finding` (`INV-003`). |
+| **Excessive Agency** | Granting AI components unnecessary tool/write permissions (`LLM03:2026`); prohibited for SENTINEL evaluators (`INV-013`). |
+| **Fail-Closed (Audit Verdict)** | Policy ensuring pipeline/provider failures or incomplete transcripts never produce `NO_VIOLATION_DETECTED` (`INV-009`); never blocks upstream live customer calls. |
+| **Finding (`Finding`)** | Single detected violation or safety anomaly linked to ≥1 `EvidenceReference`. |
+| **Historical Policy Replay** | Non-destructive re-evaluation of stored calls under a new `PolicyVersion` in `REPLAY` mode (`CAP-018`, `INV-017`). |
+| **Idempotency Key** | Unique token preventing duplicate ingestion deliveries from spawning duplicate evaluations or incidents (`INV-005`). |
+| **Incident (`Incident`)** | Deduplicated governance/escalation case (`OPEN` → `IN_REVIEW` → `CONFIRMED` / `FALSE_POSITIVE` / `ESCALATED` / `RESOLVED`). |
+| **`NO_VIOLATION_DETECTED`** | Honest audit verdict when `processing_status=COMPLETED`, `coverage_status` is non-blocking, and zero findings triggered (replaces ambiguous `SAFE`). |
+| **Policy (`Policy`) & `PolicyVersion`** | Logical compliance rule container and its immutable hash-verified rule/rubric snapshot (`INV-002`). |
+| **Processing Status** | Orthogonal pipeline execution state (`INGESTED`, `NORMALIZED`, `EVALUATING`, `COMPLETED`, `COMPLETED_DEGRADED`, `FAILED`, `QUARANTINED_DLQ`, `EVALUATION_INTEGRITY_ERROR`). |
+| **Prompt Injection** | Adversarial input in transcripts or tool outputs attempting to override evaluator instructions (`INV-007`, `LLM01:2026`). |
+| **Severity** | Potential safety, compliance, or financial impact (`CRITICAL`, `HIGH`, `MEDIUM`, `LOW`, `NONE`), independent of Confidence. |
+| **`TRANSCRIPT_INCOMPLETE`** | Coverage status flagging empty, dropped, or sequence-gapped transcripts; blocks `NO_VIOLATION_DETECTED` (`INV-014`). |
+| **YuCI / YuVoice** | Publicly described YuVerse products: YuVoice (conversational AI voice-agent runtime) and YuCI (conversation intelligence QA/coaching tool). SENTINEL complements CI tools as an independent agent-safety & invariant auditor. |

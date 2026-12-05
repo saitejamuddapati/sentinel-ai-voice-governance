@@ -51,14 +51,14 @@ Seven potential roles were proposed for investigation. Each is evaluated for nec
 - **User Objective:** Transform an ingested conversation into a deterministic + contextual safety assessment with verifiable evidence and complete audit provenance.
 - **Preconditions:** Call is in `INGESTED` state; at least one active policy version applies to the tenant/agent.
 - **Steps:**
-  1. Normalize turns (order by sequence/timestamp), map speakers, check completeness (`is_incomplete`, `empty_transcript`) (`INV-014`).
-  2. Run PII/sensitive-data detector and generate redacted representation for external AI & logs (`INV-006`).
+  1. Normalize turns (order by sequence/timestamp), map speakers, evaluate coverage (`COMPLETE`, `TRANSCRIPT_INCOMPLETE`, `ACTIONS_UNAVAILABLE`, `UNSUPPORTED_LANGUAGE`) (`INV-014`).
+  2. Run PII/sensitive-data detector on detected entity classes and generate redacted representation for external AI & logs (`INV-006`).
   3. Pin exact active `policy_version_id`(s) (`INV-002`).
-  4. Execute Track 1 (deterministic rules & invariant checks) (`INV-011`).
+  4. Execute Track 1 (deterministic invariants, tool authorization, spoken-vs-tool consistency, absence checks) (`INV-011`).
   5. Execute Track 2 (contextual AI evaluator using untrusted-data framing and strict JSON schema validation) (`INV-007`, `INV-008`).
-  6. Merge findings, verify every finding cites valid turn/action evidence (`INV-003`), classify Severity vs. Confidence, and write `Evaluation` + `AuditEvent` (`INV-001`).
-- **Expected Outcome:** Call transitions to `EVALUATED` (or `EVALUATED_PARTIAL` / `ESCALATED_FOR_REVIEW`), with immutable provenance.
-- **Failure Conditions:** AI provider timeout/outage triggers retry with backoff and transitions to explicit `DEGRADED_FALLBACK` or `FAILED_NEEDS_REVIEW`—**never** `SAFE` (`INV-009`, `INV-010`).
+  6. Merge findings, verify every finding cites valid evidence (`UTTERANCE_SPAN`, `ACTION_RECORD`, or `COVERAGE_CHECK`) (`INV-003`), classify `assessment_verdict` (`NO_VIOLATION_DETECTED` | `VIOLATION_DETECTED` | `UNCERTAIN` | `NOT_EVALUATED`) separately from `processing_status`, and write `Evaluation` + `AuditEvent` (`INV-001`).
+- **Expected Outcome:** Processing reaches `COMPLETED` (or `COMPLETED_DEGRADED` / `FAILED`), with immutable provenance. Note that fail-closed audit verdicts never automatically block the upstream live voice call.
+- **Failure Conditions:** AI provider timeout/outage triggers bounded retry and transitions `processing_status=COMPLETED_DEGRADED` or `FAILED` with `assessment_verdict=UNCERTAIN` or `NOT_EVALUATED`—**never** `NO_VIOLATION_DETECTED` (`INV-009`, `INV-010`).
 
 ### `UJ-004`: Detecting a Violation
 - **Primary Actor:** SENTINEL Detection & Incident Engine
