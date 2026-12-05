@@ -1,15 +1,13 @@
 # AI Assistance Transparency & Audit Log
 
-**Project:** SENTINEL (`sentinel-ai-voice-governance`) — Yubi Engineering Campus Challenge (Problem Statement 4)
+**Candidate:** Muddapati Sai Teja (`23BCE9766`, VIT-AP)  
+**Project:** SENTINEL (`sentinel-ai-voice-governance`) — Problem Statement 4
 
-## 1. Role of AI Engineering Tools
+## 1. AI Utilities Utilized During Construction
+- **Antigravity Agentic AI Engineering Assistant (Google DeepMind / Gemini):** Used for structured requirements engineering (`docs/discovery/`), architecture & OpenAPI 3.1 contract authoring (`docs/contracts/`), Python backend modular monolith implementation (`src/sentinel/`), React 19 frontend scaffolding (`frontend/`), and automated test/benchmark harness generation under human direction.
 
-Antigravity AI engineering assistants were used to accelerate requirements elicitation, multi-phase architectural alignment, backend/frontend scaffolding, test-suite generation, and documentation synthesis under continuous deterministic verification and human review.
-
-## 2. Verification & Independent Validation Controls
-
-Every artifact generated with AI assistance was independently subjected to deterministic automated verification before acceptance:
-- **Schema & API Contracts:** Verified against JSON Schema Draft 2020-12 (`policy-schema.json`, `evaluation-output-schema.json`, `agent-action-schema.json`) and OpenAPI 3.1 runtime route parity (`tests/contracts/test_openapi_contracts.py`).
-- **Static Quality Gates:** Enforced `ruff check src tests` (0 errors) and strict `mypy src` across all 68 Python modules plus `tsc --noEmit` across the TypeScript frontend.
-- **Live Database & Security Verification:** Executed against PostgreSQL 16 verifying all 23 relational constraints, `sentinel_app` DB privilege restrictions (`audit_events` `REVOKE UPDATE, DELETE`), `SQLSTATE 23505` replay recovery, pre-redaction Ed25519 verification, AES-256-GCM raw hash encryption, RBAC/BOLA enforcement, and all 18 mandatory MVP invariants.
-- **No Unverified Claims:** All latency, throughput, and held-out classification figures reported in `docs/benchmarks/BENCHMARK_REPORT.md`, `README.md`, and `SUBMISSION.md` come strictly from observed tool runs recorded in this repository. External Docker build execution is explicitly documented as unexecuted due to absent Docker daemon in the local build host.
+## 2. Documented AI Flaws Diagnosed and Fixed
+1. **Unreproducible Signing Envelope in Early Phase 1 Spec:** The initial AI-generated Ed25519 design embedded server-assigned internal DB UUIDs (`tenant_id`, `voice_agent_id`) inside the canonical payload that upstream voice agents sign. During independent architectural review (Phase 2 Preflight), this was diagnosed as mathematically unreproducible by external clients and refactored to upstream-provisioned identifiers (`tenant_slug`, `external_agent_key`, `external_call_id`, `event_nonce`, UTC `Z` `execution_timestamp`).
+2. **Draft 2020-12 `semantic_criteria: null` Validation Crash (`policy_management/service.py`):** Initial policy lifecycle validation passed `semantic_criteria: None` into `Draft202012Validator(policy-schema.json)`, causing `ValidationError: None is not of type 'object'` when validating deterministic-only starter policies during `bootstrap-demo`. Diagnosed via live PostgreSQL CLI run and fixed by stripping null `semantic_criteria` prior to JSON Schema validation while enforcing `anyOf` non-empty executability.
+3. **Cross-Tenant Signature Rejection Diagnostic (`test_accuracy_metrics.py`):** Held-out synthetic records initially signed for `yubi-demo` scored `85.7%` precision inside an isolated random-slug test tenant because SENTINEL's JCS envelope correctly rejected mismatched `tenant_slug` signatures (`INVALID_SIGNATURE`); re-signing per target test tenant resolved precision/recall to `1.0000`.
+4. **Windows 64-bit Handle Overflow in `_get_peak_rss_mb()`:** Initial `ctypes.windll.kernel32.GetCurrentProcess()` lacked `restype = wintypes.HANDLE`, causing `0xc0000008` in peak RSS telemetry until explicit 64-bit `HANDLE` ctypes prototypes were added.
