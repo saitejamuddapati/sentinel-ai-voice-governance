@@ -1,0 +1,56 @@
+# 00 – System Architecture Overview
+
+- **Document Purpose:** Provide the executive architectural blueprint for **SENTINEL** (`sentinel-ai-voice-governance`), linking every architectural layer to Phase 0 requirements and `ADR-001`–`ADR-018`.
+
+---
+
+## 1. Architectural Philosophy & Key Decisions
+
+1. **Independent Verification Layer (Not Inline Voice Proxy):** SENTINEL evaluates completed calls and tool logs asynchronously after call completion (`ASM-001`, `ASM-002`). Fail-closed semantics apply strictly to SENTINEL's **audit verdicts** (`INV-009`) and never block live customer calls.
+2. **Modular Monolith + Isolated Worker Pool (`ADR-001`):** A FastAPI HTTP/API service handles authenticated ingestion, policy governance, and human review (`202 Accepted` in milliseconds), while separate Python worker processes claim jobs via PostgreSQL `SELECT ... FOR UPDATE SKIP LOCKED` + transactional `outbox_events` (`ADR-005`).
+3. **Zero Unnecessary Infrastructure:** Eliminates Kafka and Redis/Valkey in MVP while preserving `JobQueuePort` (`ADR-005`), `AIProviderPort` (`ADR-008`), and `PiiDetectorPort` (`ADR-015`) so components scale out or swap without touching domain logic.
+4. **Dual-Track Defense-in-Depth (`INV-007`, `INV-011`):**
+   - **Track 1 (Deterministic Engine):** Fast, predictable execution of configured rules, absence-based mandatory disclosures, tool allowlists, parameter constraints, and spoken-vs-tool consistency. Critical Track 1 findings cannot be overridden by Track 2.
+   - **Track 2 (Contextual AI Evaluator):** Strictly read-only, redacted-input semantic evaluator with delimiter isolation, token caps, strict JSON Schema gate (`INV-008`), and `EvidenceVerifier` (`INV-003`).
+5. **Orthogonal Four-Axis State Model & Policy-Specific Coverage (`FR-044`, `INV-019`):**
+   - `processing_status`: `INGESTED` → `NORMALIZED` → `EVALUATING` → `COMPLETED` | `COMPLETED_DEGRADED` | `FAILED` | `QUARANTINED_DLQ` | `EVALUATION_INTEGRITY_ERROR`.
+   - `assessment_verdict`: `NO_VIOLATION_DETECTED` | `VIOLATION_DETECTED` | `UNCERTAIN` | `NOT_EVALUATED`.
+   - `coverage_status`: `COMPLETE` | `TRANSCRIPT_INCOMPLETE` | `ACTIONS_UNAVAILABLE` | `UNSUPPORTED_LANGUAGE`.
+   - `incident_status`: `OPEN` → `IN_REVIEW` → `CONFIRMED` | `FALSE_POSITIVE` | `ESCALATED` | `RESOLVED`.
+   - Each applicable policy evaluates its own `required_evidence_types` and `minimum_provenance_policy` before aggregating into the call-level verdict.
+
+---
+
+## 2. End-to-End Pipeline Summary
+
+```mermaid
+flowchart LR
+    U["Upstream Voice Agent<br/>(YuVoice / Any Bot)"] -->|"POST /api/v1/calls/ingest"| API["FastAPI API Process"]
+    API -->|"ACID Tx: Call + IngestionEvent + Outbox"| DB[("PostgreSQL 17")]
+    W["Background Worker Pool"] -->|"SKIP LOCKED Claim + OTel Trace Context"| DB
+    W -->|"1. Normalize & Coverage"| NORM["Unicode Normalizer & Coverage"]
+    NORM -->|"2. Scrub PII"| PII["PII Redactor"]
+    PII -->|"3. Track 1 Rules"| T1["Deterministic Engine"]
+    PII -->|"4. Track 2 Rubric (Redacted)"| T2["Contextual AI Adapter"]
+    T1 --> AGG["Evidence Verifier + Coverage & Verdict Aggregator"]
+    T2 --> AGG
+    AGG -->|"Persist Findings, Incidents & Append-Only Audit"| DB
+    UI["React 19 Compliance Console"] -->|"JWT Auth + BOLA-Protected REST"| API
+```
+
+---
+
+## 3. Navigation Across `docs/architecture/`
+
+- [01-system-context-and-container-design.md](./01-system-context-and-container-design.md) — System Context, Container, and Deployment Diagrams.
+- [02-component-architecture.md](./02-component-architecture.md) — Component Diagram, Policy DSL (11 operators + 10 illustrative FSI policies), Track 1, Track 2, Coverage Aggregation Truth Tables.
+- [03-data-flow-and-sequence-diagrams.md](./03-data-flow-and-sequence-diagrams.md) — Data Flow Diagram & all 14 Sequence Diagrams (`FLOW 1`–`FLOW 14`).
+- [04-module-boundaries-and-interfaces.md](./04-module-boundaries-and-interfaces.md) — 20 Business Modules, Interfaces, Contracts & Proposed `src/` Tree.
+- [05-database-and-logical-schema.md](./05-database-and-logical-schema.md) — Complete 21-Table Logical PostgreSQL Schema, Constraints & Transaction Boundaries.
+- [06-background-processing-design.md](./06-background-processing-design.md) — Transactional Outbox, `SKIP LOCKED`, Retries, DLQ, Backpressure.
+- [07-security-and-privacy-architecture.md](./07-security-and-privacy-architecture.md) — 7 Trust Boundaries, Auth/RBAC/BOLA, PII & AI Egress Controls.
+- [08-observability-design.md](./08-observability-design.md) — OpenTelemetry Traces, Metrics, PII-Scrubbed Logs, Alerts.
+- [09-performance-and-capacity-model.md](./09-performance-and-capacity-model.md) — 100k/Day Math, 7-Metric Benchmark Model, Cost & Concurrency Formulas.
+- [10-deployment-architecture.md](./10-deployment-architecture.md) — Docker Compose Topology & ≤180s Single-Command E2E Design.
+- [11-test-architecture.md](./11-test-architecture.md) — Test Ownership & Mapping to `TEST-001`..`TEST-020`.
+- [12-architecture-risk-register.md](./12-architecture-risk-register.md) — Architecture Risks & Mitigations.

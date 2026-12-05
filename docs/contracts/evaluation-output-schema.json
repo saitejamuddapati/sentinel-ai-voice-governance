@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sentinel.example.invalid/contracts/evaluation-output-schema.json",
+  "title": "SENTINEL Track 2 Contextual AI Evaluation Output Schema",
+  "description": "Strict structured output contract enforced on Track 2 AI evaluators (INV-008, INV-003, INV-018). Private chain-of-thought fields are forbidden.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "assessment_status",
+    "calibration_status",
+    "findings"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "assessment_status": {
+      "type": "string",
+      "enum": ["EVALUATED", "UNCERTAIN"]
+    },
+    "calibration_status": {
+      "type": "string",
+      "const": "UNCALIBRATED"
+    },
+    "findings": {
+      "type": "array",
+      "maxItems": 25,
+      "items": {
+        "$ref": "#/$defs/ContextualFinding"
+      }
+    }
+  },
+  "$defs": {
+    "ContextualFinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "policy_code",
+        "severity",
+        "confidence_band",
+        "concise_rationale",
+        "evidence_citations"
+      ],
+      "properties": {
+        "policy_code": {
+          "type": "string",
+          "pattern": "^POL-[A-Z0-9-]+$"
+        },
+        "severity": {
+          "type": "string",
+          "enum": ["CRITICAL", "HIGH", "MEDIUM", "LOW"]
+        },
+        "confidence_band": {
+          "type": "string",
+          "enum": ["HIGH", "MEDIUM", "LOW", "UNCERTAIN"]
+        },
+        "concise_rationale": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 300
+        },
+        "evidence_citations": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 10,
+          "items": {
+            "$ref": "#/$defs/EvidenceCitation"
+          }
+        }
+      }
+    },
+    "EvidenceCitation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["evidence_type", "quoted_excerpt"],
+      "properties": {
+        "evidence_type": {
+          "type": "string",
+          "enum": ["UTTERANCE_SPAN", "ACTION_RECORD", "COVERAGE_CHECK"]
+        },
+        "turn_id": {
+          "type": "string"
+        },
+        "action_id": {
+          "type": "string"
+        },
+        "checked_turn_range": {
+          "type": "string"
+        },
+        "quoted_excerpt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      }
+    }
+  }
+}

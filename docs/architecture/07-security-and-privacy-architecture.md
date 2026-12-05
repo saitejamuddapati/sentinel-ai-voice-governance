@@ -1,0 +1,33 @@
+# 07 – Security and Privacy Architecture
+
+**Document Purpose:** Define SENTINEL's security trust boundaries (`Workstream J`), defense-in-depth controls across all 7 architectural boundaries, and strict regulatory/provider precision.
+
+> **Scope & Compliance Precision:** SENTINEL enforces strong technical controls (`SEC-001`–`SEC-020`), uses 100% synthetic data during development/evaluation (`SEC-018`), never assumes an external AI provider enforces zero-data-retention unless contractually verified (`SEC-015`), and makes **no** claim of regulatory certification or legal compliance.
+
+---
+
+## 1. Security Trust Boundary Diagram
+
+```mermaid
+flowchart TB
+    TB1["Trust Boundary 1: Untrusted External Network<br/>Upstream Voice Platform / Browser"] -->|"TLS 1.2+, Rate Limit, 500-Turn/1MB Cap,<br/>Auth Token / Hashed API Key"| TB2["Trust Boundary 2: SENTINEL API Gateway<br/>AuthPrincipal + TenantContext Extraction"]
+    TB2 -->|"Strict Tenant-Scoped Queries (BOLA Guard)<br/>+ RBAC Role Matrix"| TB3[("Trust Boundary 3: PostgreSQL Canonical Store<br/>App-Enforced Append-Only Audit + Redacted Turns")]
+    TB3 -->|"Untrusted Data Markers +<br/>Track 1 Safe Operators (No eval)"| TB4["Trust Boundary 4: Deterministic Engine<br/>(Read-Only, Non-Overridable Critical Rules)"]
+    TB3 -->|"Strictly Redacted Content Only<br/>+ Prompt Delimiters + Token Caps"| TB5["Trust Boundary 5: Contextual AI & External Provider<br/>(Zero Write Tools, Schema Gate, No Raw PII)"]
+    TB2 -->|"Redacted Evidence +<br/>Completeness/Provenance Warnings"| TB6["Trust Boundary 6: Human Reviewer Console<br/>(React Escaping + CSP + Mandatory Override Rationale)"]
+    TB2 -->|"PII-Scrubbed JSON Logs + OTLP"| TB7["Trust Boundary 7: Monitoring & Telemetry"]
+```
+
+---
+
+## 2. Control Mapping Across Trust Boundaries
+
+| Boundary | Threats Mitigated | Technical Enforcement Controls |
+| :--- | :--- | :--- |
+| **TB1 → TB2 (Upstream to API)** | Unauthenticated access, DoS, payload bombs, API-key theft. | TLS 1.2+ in production (`SEC-007`), SHA-256 hashed scoped API keys (`ADR-007`), per-tenant rate limiter (`429`, `SEC-005`), strict Pydantic schema + 500-turn/1MB payload cap (`413`, `SEC-004`). |
+| **TB2 → TB3 (API to Database)** | Cross-tenant BOLA (`API1:2023`), privilege escalation, SQLi, audit tampering. | Auth-derived `TenantContext` (`INV-004`, `SEC-003`), 6-role RBAC (`SEC-002`), SQLAlchemy parameterized queries, `REVOKE UPDATE, DELETE` on `audit_events` (`INV-016`, `SEC-014`). |
+| **TB3 → TB4 (Data to Track 1)** | ReDoS regex attacks, RCE in policies, spoofed `AgentAction`s. | Closed 11-operator Policy DSL with no `eval()` (`ADR-010`), bounded regex linter + 10ms timeout, 5-dimension `AgentAction` provenance verification (`FR-043`, `RISK-019`). |
+| **TB3 → TB5 (Data to Track 2 / External AI)** | PII exfiltration (`LLM02:2026`), prompt injection (`LLM01:2026`), Excessive Agency (`LLM03:2026`), malformed outputs (`LLM10:2026`), runaway token cost (`LLM06:2026`). | Pre-egress `PiiDetectorPort` redaction (`INV-006`, `SEC-009`), `<untrusted_conversation_data>` delimiters + independent Track 1 (`INV-007`, `INV-011`), zero write/tool permissions (`INV-013`, `SEC-012`), input/output token caps (`SEC-019`), `evaluation-output-schema.json` + `EvidenceVerifier` (`INV-008`, `INV-003`), offline mode (`FR-040`). |
+| **TB2 → TB6 (API to Reviewer UI)** | XSS via malicious transcript text, automation bias, unauthorized PII exposure. | Redacted-first evidence rendering (`INV-006`), React default escaping + strict CSP (`SEC-013`), explicit `UNCERTAIN` / `TRANSCRIPT_INCOMPLETE` / `UNCALIBRATED` badges (`NFR-019`). |
+| **TB2 → TB7 (Services to Telemetry)** | Secret/PII leakage in logs, stack-trace leakage (`LLM08:2026`). | `structlog` scrubbing processor stripping tokens/secrets/raw transcripts (`SEC-010`), RFC 9457 error responses hiding internal stack traces/prompts (`SEC-020`). |
+| **Supply Chain & Secrets** | Compromised packages (`LLM04:2026`), leaked credentials. | Frozen `uv.lock` & `package-lock.json` (`SEC-016a`), 0 unmitigated patched `HIGH`/`CRITICAL` CVEs (`SEC-016b`), `.env` excluded in `.gitignore` (`!.env.example` allowed), 0 hardcoded secrets (`SEC-006`). |

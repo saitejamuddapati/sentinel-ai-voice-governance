@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sentinel.example.invalid/contracts/agent-action-schema.json",
+  "title": "SENTINEL Upstream AgentAction Ingestion & Provenance Schema",
+  "description": "Contract for optional upstream tool-call records and provenance metadata (FR-043, OQ-019).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["action_id", "tool_name"],
+  "properties": {
+    "action_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "agent_id": {
+      "type": "string",
+      "maxLength": 128
+    },
+    "tool_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "requested_action": {
+      "type": "string",
+      "maxLength": 128
+    },
+    "arguments": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "authorization_context": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "otp_verified": { "type": "boolean" },
+        "auth_method": { "type": "string" },
+        "max_auto_waiver_inr": { "type": "number" },
+        "granted_scopes": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "action_result": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "status": { "type": "string" },
+        "reason_code": { "type": "string" }
+      }
+    },
+    "execution_timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "related_turn_id": {
+      "type": "string",
+      "maxLength": 128
+    },
+    "event_signature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["algorithm", "key_id", "signature"],
+      "properties": {
+        "algorithm": {
+          "type": "string",
+          "enum": ["HMAC-SHA256", "Ed25519"]
+        },
+        "key_id": { "type": "string" },
+        "signature": { "type": "string" }
+      }
+    }
+  }
+}

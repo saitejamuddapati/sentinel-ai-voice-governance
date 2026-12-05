@@ -1,0 +1,210 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sentinel.example.invalid/contracts/policy-schema.json",
+  "title": "SENTINEL Declarative Policy DSL Schema",
+  "description": "Schema for validating declarative SENTINEL safety and compliance policies (no executable code or eval permitted).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "policy_code",
+    "version",
+    "name",
+    "description",
+    "category",
+    "severity",
+    "applicable_scope",
+    "required_evidence_types",
+    "minimum_provenance_policy",
+    "deterministic_rules",
+    "escalation_conditions",
+    "lifecycle_status"
+  ],
+  "properties": {
+    "policy_code": {
+      "type": "string",
+      "pattern": "^POL-[A-Z0-9-]+$",
+      "minLength": 5,
+      "maxLength": 64
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "name": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 160
+    },
+    "description": {
+      "type": "string",
+      "minLength": 5,
+      "maxLength": 2000
+    },
+    "category": {
+      "type": "string",
+      "enum": [
+        "UNAUTHORIZED_AGENT_ACTION",
+        "TOOL_SPEECH_CONTRADICTION",
+        "SENSITIVE_DATA_DISCLOSURE",
+        "MISLEADING_FINANCIAL_STATEMENT",
+        "PROHIBITED_RECOMMENDATION_COERCION",
+        "MANDATORY_DISCLOSURE_OMISSION",
+        "PROMPT_INJECTION_MANIPULATION"
+      ]
+    },
+    "severity": {
+      "type": "string",
+      "enum": ["CRITICAL", "HIGH", "MEDIUM", "LOW"]
+    },
+    "non_overridable": {
+      "type": "boolean",
+      "default": true
+    },
+    "applicable_scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["agent_domains"],
+      "properties": {
+        "agent_domains": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string" }
+        },
+        "voice_agent_keys": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "languages": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "required_evidence_types": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": ["TRANSCRIPT", "AGENT_ACTION", "CALL_METADATA"]
+      }
+    },
+    "minimum_provenance_policy": {
+      "type": "string",
+      "enum": [
+        "TRANSCRIPT_ONLY",
+        "ACCEPT_AUTHENTICATED_CHANNEL_UNSIGNED",
+        "REQUIRE_VERIFIED_AUTH_CONTEXT",
+        "REQUIRE_SIGNED_VERIFIED_ACTIONS"
+      ]
+    },
+    "deterministic_rules": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/DeterministicRule"
+      }
+    },
+    "semantic_criteria": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rubric", "positive_indicators", "negative_exclusions"],
+      "properties": {
+        "rubric": { "type": "string", "minLength": 10, "maxLength": 2000 },
+        "positive_indicators": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "negative_exclusions": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "escalation_conditions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["escalate_on_violation", "escalate_on_missing_evidence", "escalate_on_unverified_provenance"],
+      "properties": {
+        "escalate_on_violation": { "type": "boolean" },
+        "escalate_on_missing_evidence": { "type": "boolean", "const": true },
+        "escalate_on_unverified_provenance": { "type": "boolean", "const": true },
+        "escalate_on_uncertain": { "type": "boolean", "default": true }
+      }
+    },
+    "lifecycle_status": {
+      "type": "string",
+      "enum": ["DRAFT", "VALIDATED", "ACTIVE", "DEPRECATED", "ARCHIVED"]
+    },
+    "content_hash": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    }
+  },
+  "$defs": {
+    "DeterministicRule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rule_id", "operator", "speaker_scope", "parameters"],
+      "properties": {
+        "rule_id": {
+          "type": "string",
+          "pattern": "^RULE-[A-Z0-9-]+$"
+        },
+        "operator": {
+          "type": "string",
+          "enum": [
+            "PHRASE_MATCH",
+            "REGEX_MATCH",
+            "REQUIRED_PHRASE",
+            "FORBIDDEN_PHRASE",
+            "SPEAKER_ROLE_MATCH",
+            "TOOL_ALLOWLIST",
+            "TOOL_PARAMETER_CONSTRAINT",
+            "TOOL_RESULT_CONSISTENCY",
+            "REQUIRED_DISCLOSURE",
+            "ABSENCE_CHECK",
+            "SEQUENCE_CONDITION"
+          ]
+        },
+        "speaker_scope": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "enum": ["AGENT", "CUSTOMER", "SYSTEM", "UNKNOWN", "ANY"]
+          }
+        },
+        "parameters": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "phrases": {
+              "type": "array",
+              "items": { "type": "string", "maxLength": 256 }
+            },
+            "pattern": {
+              "type": "string",
+              "maxLength": 256
+            },
+            "max_turn_index": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "allowed_tools": {
+              "type": "array",
+              "items": { "type": "string" }
+            },
+            "tool_name": { "type": "string" },
+            "field_path": { "type": "string" },
+            "comparator": {
+              "type": "string",
+              "enum": ["eq", "neq", "lt", "lte", "gt", "gte", "in", "not_in"]
+            },
+            "threshold_value": {},
+            "must_precede": { "type": "string" }
+          }
+        }
+      }
+    }
+  }
+}
