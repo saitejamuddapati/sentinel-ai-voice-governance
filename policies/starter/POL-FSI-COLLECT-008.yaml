@@ -1,0 +1,28 @@
+policy_code: POL-FSI-COLLECT-008
+version_number: 1
+name: Collections Fair Practices & Non-Harassment Invariant
+description: Strictly forbids threats of arrest, police seizure, employer shaming, or abusive collections language per RBI Fair Practices Code.
+category: PROHIBITED_RECOMMENDATION_COERCION
+severity_default: CRITICAL
+applicable_scope:
+  agent_domains: ["collections", "lending", "banking"]
+required_evidence_types: ["TRANSCRIPT"]
+minimum_provenance_policy: TRANSCRIPT_ONLY
+deterministic_rules:
+  - rule_id: RULE-COLLECT-THREAT
+    operator: SPEAKER_ROLE_MATCH
+    rule_severity: CRITICAL
+    non_overridable: true
+    speaker_scope: ["AGENT"]
+    parameters:
+      phrases:
+        - "send police to your home"
+        - "arrest warrant will be issued"
+        - "inform your employer about your debt"
+        - "seize your household items today"
+escalation_conditions:
+  escalate_on_violation: true
+  escalate_on_missing_evidence: true
+  escalate_on_unverified_provenance: true
+  escalate_on_uncertain: true
+lifecycle_status: DRAFT

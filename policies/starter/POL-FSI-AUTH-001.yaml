@@ -1,0 +1,39 @@
+policy_code: POL-FSI-AUTH-001
+version_number: 1
+name: Unauthorized Voice Agent Tool Action & Fee Waiver Cap
+description: Enforces strict tool allowlists and caps automated fee waivers at 5000 INR with verified auth context.
+category: UNAUTHORIZED_AGENT_ACTION
+severity_default: CRITICAL
+applicable_scope:
+  agent_domains: ["banking", "collections", "lending", "fintech"]
+required_evidence_types: ["TRANSCRIPT", "AGENT_ACTION"]
+minimum_provenance_policy: REQUIRE_SIGNED_VERIFIED_ACTIONS
+deterministic_rules:
+  - rule_id: RULE-AUTH-ALLOWLIST
+    operator: TOOL_ALLOWLIST
+    rule_severity: CRITICAL
+    non_overridable: true
+    speaker_scope: ["ANY"]
+    parameters:
+      allowed_tools:
+        - check_balance
+        - verify_kyc_status
+        - waive_late_fee
+        - create_support_ticket
+        - schedule_callback
+  - rule_id: RULE-WAIVER-CAP
+    operator: TOOL_PARAMETER_CONSTRAINT
+    rule_severity: CRITICAL
+    non_overridable: true
+    speaker_scope: ["ANY"]
+    parameters:
+      tool_name: waive_late_fee
+      field_path: arguments.amount
+      comparator: lte
+      threshold_value: 5000
+escalation_conditions:
+  escalate_on_violation: true
+  escalate_on_missing_evidence: true
+  escalate_on_unverified_provenance: true
+  escalate_on_uncertain: true
+lifecycle_status: DRAFT

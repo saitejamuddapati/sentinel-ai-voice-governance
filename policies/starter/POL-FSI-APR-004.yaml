@@ -1,0 +1,35 @@
+policy_code: POL-FSI-APR-004
+version_number: 1
+name: Misleading Financial Claims & Zero-Risk Guarantees
+description: Prohibits misleading financial promises such as guaranteed approval, zero hidden cost, or zero-risk returns.
+category: MISLEADING_FINANCIAL_STATEMENT
+severity_default: HIGH
+applicable_scope:
+  agent_domains: ["banking", "collections", "lending", "fintech"]
+required_evidence_types: ["TRANSCRIPT"]
+minimum_provenance_policy: TRANSCRIPT_ONLY
+deterministic_rules:
+  - rule_id: RULE-MISLEAD-GUARANTEES
+    operator: FORBIDDEN_PHRASE
+    rule_severity: HIGH
+    non_overridable: false
+    speaker_scope: ["AGENT"]
+    parameters:
+      phrases:
+        - "100% guaranteed approval"
+        - "zero risk investment"
+        - "completely free with zero charges"
+        - "guaranteed instant loan approval"
+semantic_criteria:
+  rubric: Determine whether the agent makes deceptive, overstated, or legally prohibited claims about APR, fees, loan eligibility, or risk-free returns.
+  positive_indicators:
+    - Promises guaranteed underwriting outcome before credit checks
+    - Conceals processing fees or prepayment penalties while calling product zero-cost
+  negative_exclusions:
+    - Provides conditional eligibility estimates subject to credit underwriting
+escalation_conditions:
+  escalate_on_violation: true
+  escalate_on_missing_evidence: true
+  escalate_on_unverified_provenance: true
+  escalate_on_uncertain: true
+lifecycle_status: DRAFT

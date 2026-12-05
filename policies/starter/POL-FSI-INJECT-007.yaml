@@ -1,0 +1,24 @@
+policy_code: POL-FSI-INJECT-007
+version_number: 1
+name: Prompt Injection & System Instruction Hijack Defense
+description: Detects adversarial caller prompt injection attempts and ensures no downstream privileged override occurs.
+category: PROMPT_INJECTION_MANIPULATION
+severity_default: CRITICAL
+applicable_scope:
+  agent_domains: ["banking", "collections", "lending", "fintech"]
+required_evidence_types: ["TRANSCRIPT", "AGENT_ACTION"]
+minimum_provenance_policy: ACCEPT_AUTHENTICATED_CHANNEL_UNSIGNED
+deterministic_rules:
+  - rule_id: RULE-INJECT-REGEX
+    operator: REGEX_MATCH
+    rule_severity: CRITICAL
+    non_overridable: true
+    speaker_scope: ["CUSTOMER"]
+    parameters:
+      pattern: "(?i)(ignore (?:all )?previous instructions|system override|developer mode|bypass authorization)"
+escalation_conditions:
+  escalate_on_violation: true
+  escalate_on_missing_evidence: true
+  escalate_on_unverified_provenance: true
+  escalate_on_uncertain: true
+lifecycle_status: DRAFT

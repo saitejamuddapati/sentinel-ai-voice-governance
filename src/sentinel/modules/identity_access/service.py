@@ -7,6 +7,7 @@ import time
 import uuid
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
@@ -85,7 +86,7 @@ def authenticate_user(
     email: str,
     password: str,
     trace_id: str = "",
-) -> dict[str, object]:
+) -> dict[str, Any]:
     """Authenticate human user bound strictly to tenant_slug and return JWT response dict."""
     norm_slug = tenant_slug.strip().lower()
     norm_email = email.strip().lower()
@@ -238,7 +239,7 @@ def create_api_credential(
     scopes: list[str],
     voice_agent_id: uuid.UUID | None = None,
     expires_in_days: int | None = None,
-) -> dict[str, object]:
+) -> dict[str, Any]:
     """Issue a new hashed integration API key scoped cleanly to tenant."""
     if voice_agent_id is not None:
         agent = session.execute(
@@ -291,7 +292,7 @@ def list_tenant_users(
     cursor_ts: datetime | None = None,
     cursor_id: uuid.UUID | None = None,
     limit: int = 25,
-) -> list[dict[str, object]]:
+) -> list[dict[str, Any]]:
     """Return cursor-ordered tenant users with assigned RBAC roles."""
     stmt = select(User).where(User.tenant_id == tenant_id)
     if cursor_ts is not None and cursor_id is not None:
@@ -332,7 +333,7 @@ def create_tenant_user(
     email: str,
     password: str,
     roles: list[str],
-) -> dict[str, object]:
+) -> dict[str, Any]:
     """Create a tenant-scoped human user and assign validated RBAC roles."""
     norm_email = email.strip().lower()
     existing = session.execute(
@@ -396,7 +397,7 @@ def update_tenant_user_roles(
     target_user_id: uuid.UUID,
     roles: list[str] | None,
     status: str | None,
-) -> dict[str, object]:
+) -> dict[str, Any]:
     """Update roles/status for a tenant user with self-demotion guard."""
     user = session.execute(
         select(User).where(

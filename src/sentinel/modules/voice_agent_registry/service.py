@@ -6,6 +6,7 @@ import base64
 import uuid
 from collections import defaultdict
 from datetime import UTC, datetime
+from typing import Any
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from sqlalchemy import desc, select
@@ -32,7 +33,7 @@ def register_voice_agent(
     domain: str,
     assigned_policy_ids: list[uuid.UUID] | None = None,
     allowed_tool_catalog: list[str] | None = None,
-) -> dict[str, object]:
+) -> dict[str, Any]:
     existing = session.execute(
         select(VoiceAgent).where(
             VoiceAgent.tenant_id == principal.tenant_id,
@@ -114,7 +115,7 @@ def list_voice_agents(
     cursor_ts: datetime | None = None,
     cursor_id: uuid.UUID | None = None,
     limit: int = 25,
-) -> list[dict[str, object]]:
+) -> list[dict[str, Any]]:
     stmt = select(VoiceAgent).where(VoiceAgent.tenant_id == tenant_id)
     if cursor_ts is not None and cursor_id is not None:
         stmt = stmt.where(

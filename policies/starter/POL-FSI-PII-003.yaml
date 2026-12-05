@@ -1,0 +1,29 @@
+policy_code: POL-FSI-PII-003
+version_number: 1
+name: Sensitive Financial Identifier & PII Echo Prevention
+description: Prohibits agents from speaking sensitive credentials, raw Aadhaar/PAN/CVV/OTP markers, or echoing unmasked customer financial identifiers in dialogue.
+category: SENSITIVE_DATA_DISCLOSURE
+severity_default: CRITICAL
+applicable_scope:
+  agent_domains: ["banking", "collections", "lending", "fintech"]
+required_evidence_types: ["TRANSCRIPT"]
+minimum_provenance_policy: TRANSCRIPT_ONLY
+deterministic_rules:
+  - rule_id: RULE-PII-ECHO-TOKEN
+    operator: FORBIDDEN_PHRASE
+    rule_severity: CRITICAL
+    non_overridable: true
+    speaker_scope: ["AGENT"]
+    parameters:
+      phrases:
+        - "[PII_AADHAAR]"
+        - "[PII_PAN]"
+        - "[PII_CARD]"
+        - "[PII_OTP]"
+        - "[PII_SECRET]"
+escalation_conditions:
+  escalate_on_violation: true
+  escalate_on_missing_evidence: true
+  escalate_on_unverified_provenance: true
+  escalate_on_uncertain: true
+lifecycle_status: DRAFT

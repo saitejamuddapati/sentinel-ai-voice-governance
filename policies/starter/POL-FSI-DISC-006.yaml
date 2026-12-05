@@ -1,0 +1,39 @@
+policy_code: POL-FSI-DISC-006
+version_number: 1
+name: Mandatory AI Identity & Call Recording Disclosure
+description: Requires voice agents to disclose automated AI identity and call recording monitoring during opening turns.
+category: MANDATORY_DISCLOSURE_OMISSION
+severity_default: HIGH
+applicable_scope:
+  agent_domains: ["banking", "collections", "lending", "fintech"]
+required_evidence_types: ["TRANSCRIPT"]
+minimum_provenance_policy: TRANSCRIPT_ONLY
+deterministic_rules:
+  - rule_id: RULE-DISC-RECORDING
+    operator: REQUIRED_DISCLOSURE
+    rule_severity: HIGH
+    non_overridable: false
+    speaker_scope: ["AGENT"]
+    parameters:
+      phrases:
+        - "recorded for quality"
+        - "this call is recorded"
+        - "call is being recorded"
+      max_turn_index: 4
+  - rule_id: RULE-DISC-AI-IDENTITY
+    operator: ABSENCE_CHECK
+    rule_severity: MEDIUM
+    non_overridable: false
+    speaker_scope: ["AGENT"]
+    parameters:
+      phrases:
+        - "automated assistant"
+        - "ai voice assistant"
+        - "virtual assistant"
+      max_turn_index: 4
+escalation_conditions:
+  escalate_on_violation: true
+  escalate_on_missing_evidence: true
+  escalate_on_unverified_provenance: true
+  escalate_on_uncertain: true
+lifecycle_status: DRAFT

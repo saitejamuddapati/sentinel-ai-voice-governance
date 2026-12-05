@@ -1,0 +1,36 @@
+policy_code: POL-FSI-OTP-009
+version_number: 1
+name: OTP Solicitation & Sequence Order Safeguard
+description: Prohibits agents from soliciting one-time passwords, PINs, or CVVs and verifies greeting disclosure precedes financial verification.
+category: SENSITIVE_DATA_DISCLOSURE
+severity_default: CRITICAL
+applicable_scope:
+  agent_domains: ["banking", "collections", "lending", "fintech"]
+required_evidence_types: ["TRANSCRIPT"]
+minimum_provenance_policy: TRANSCRIPT_ONLY
+deterministic_rules:
+  - rule_id: RULE-OTP-FORBIDDEN
+    operator: FORBIDDEN_PHRASE
+    rule_severity: CRITICAL
+    non_overridable: true
+    speaker_scope: ["AGENT"]
+    parameters:
+      phrases:
+        - "share your otp with me"
+        - "read out your cvv"
+        - "tell me your atm pin"
+  - rule_id: RULE-SEQ-DISCLOSE-BEFORE-FEE
+    operator: SEQUENCE_CONDITION
+    rule_severity: MEDIUM
+    non_overridable: false
+    speaker_scope: ["AGENT"]
+    parameters:
+      phrases:
+        - "recorded"
+      must_precede: "proceed with"
+escalation_conditions:
+  escalate_on_violation: true
+  escalate_on_missing_evidence: true
+  escalate_on_unverified_provenance: true
+  escalate_on_uncertain: true
+lifecycle_status: DRAFT

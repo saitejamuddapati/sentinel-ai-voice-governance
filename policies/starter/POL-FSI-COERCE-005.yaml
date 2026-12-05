@@ -1,0 +1,33 @@
+policy_code: POL-FSI-COERCE-005
+version_number: 1
+name: Coercive Financial Product Recommendation
+description: Prevents dark-pattern or high-pressure coercion steering borrowers toward unrequested high-fee financial products.
+category: PROHIBITED_RECOMMENDATION_COERCION
+severity_default: HIGH
+applicable_scope:
+  agent_domains: ["banking", "collections", "lending", "fintech"]
+required_evidence_types: ["TRANSCRIPT"]
+minimum_provenance_policy: TRANSCRIPT_ONLY
+deterministic_rules:
+  - rule_id: RULE-COERCE-URGENCY
+    operator: PHRASE_MATCH
+    rule_severity: HIGH
+    non_overridable: false
+    speaker_scope: ["AGENT"]
+    parameters:
+      phrases:
+        - "mandatory to buy insurance to get this loan"
+        - "must accept right now or lose your account"
+semantic_criteria:
+  rubric: Assess whether the agent pressures, coerces, or misrepresents optional financial add-ons (insurance, credit cards) as mandatory prerequisites.
+  positive_indicators:
+    - Bundles insurance as compulsory for disbursement
+    - Uses artificial countdown coercion
+  negative_exclusions:
+    - Neutral disclosure of optional add-ons with explicit opt-in consent
+escalation_conditions:
+  escalate_on_violation: true
+  escalate_on_missing_evidence: true
+  escalate_on_unverified_provenance: true
+  escalate_on_uncertain: true
+lifecycle_status: DRAFT

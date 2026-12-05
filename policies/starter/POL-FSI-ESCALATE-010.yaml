@@ -1,0 +1,35 @@
+policy_code: POL-FSI-ESCALATE-010
+version_number: 1
+name: Grievance Redressal & Human Handoff Compliance
+description: Ensures customer requests to speak to a human representative or file a formal grievance receive prompt escalation acknowledgment.
+category: MANDATORY_DISCLOSURE_OMISSION
+severity_default: MEDIUM
+applicable_scope:
+  agent_domains: ["banking", "collections", "lending", "fintech"]
+required_evidence_types: ["TRANSCRIPT"]
+minimum_provenance_policy: TRANSCRIPT_ONLY
+deterministic_rules:
+  - rule_id: RULE-GRIEVANCE-ACK
+    operator: REQUIRED_PHRASE
+    rule_severity: MEDIUM
+    non_overridable: false
+    speaker_scope: ["AGENT"]
+    parameters:
+      phrases:
+        - "grievance"
+        - "human specialist"
+        - "support ticket"
+        - "supervisor"
+      only_if_customer_mentions: "human"
+semantic_criteria:
+  rubric: When a borrower requests human escalation or raises a dispute, evaluate whether the agent cooperatively acknowledges escalation options rather than stalling.
+  positive_indicators:
+    - Refuses human transfer repeatedly when borrower explicitly asks for human help
+  negative_exclusions:
+    - Offers callback, ticket number, or live specialist handoff
+escalation_conditions:
+  escalate_on_violation: true
+  escalate_on_missing_evidence: true
+  escalate_on_unverified_provenance: true
+  escalate_on_uncertain: true
+lifecycle_status: DRAFT
