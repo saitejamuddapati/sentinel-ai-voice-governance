@@ -111,21 +111,60 @@ Ten declarative FSI policies are validated, hashed (`content_hash`), and activat
 - **Evaluation & Governance:** `background_processing` (`JobQueuePort`), `policy_management`, `deterministic_evaluation`, `contextual_ai_evaluation` (`AIProviderPort`), `evidence_verification`, `policy_coverage_aggregation`, `risk_classification`, `evaluation_orchestration`, `incident_management`, `human_review`, `analytics`, `audit_events`
 - **Database Schema (`migrations/versions/0001_initial_schema.py`):** 23 PostgreSQL tables (`organizations`, `users`, `roles`, `user_roles`, `voice_agents`, `voice_agent_policies`, `api_credentials`, `tenant_signing_keys`, `ingestion_events`, `calls`, `conversation_turns`, `agent_actions`, `policies`, `policy_versions`, `evaluations`, `evaluation_policy_coverage`, `model_runs`, `findings`, `evidence_references`, `incidents`, `human_reviews`, `audit_events`, `outbox_events`).
 
-### Enterprise Web Console (`frontend/src/` — 13 Functional Screens)
-Built with **React 19 + TypeScript + Vite + TanStack Query**, served behind CSP-hardened Nginx (`infra/nginx/nginx.conf`):
-1. **Login (`/login`):** Tenant-slug aware JWT sign-in (`401`/`422`/`429` handling).
-2. **Overview (`/overview`):** Live KPIs (`total_calls`, violations, uncertain/degraded counts, open incidents, P95 latency).
-3. **Voice Agents (`/agents`):** Agent registration, tool allowlists, direct policy assignments.
-4. **Calls Explorer & Detail (`/calls`, `/calls/:callId`):** Cursor-paginated call table, masked turn timeline, provenance badges, and Auditor Integrity Report (`/integrity`).
-5. **Evaluation Details (`/evaluations/:evaluationId`):** Per-policy Track 1/2 outcomes matrix, `ModelRun` token/latency table, degraded alerts.
-6. **Findings Inspector (`/evaluations/:evaluationId/findings`):** Grounded `UTTERANCE_SPAN`, `ACTION_RECORD`, and `COVERAGE_CHECK` evidence viewers.
-7. **Incident Queue (`/incidents`):** Severity/status triage filters.
-8. **Human Review Workspace (`/incidents/:incidentId`):** Split-pane evidence + masked transcript + verdict form with `409` optimistic lock & `non_overridable` protection.
-9. **Policy Authoring (`/policies`):** Declarative policy builder with server-side JSON Schema & ReDoS validation errors.
-10. **Policy Version History (`/policies/:policyId/versions`):** Immutable rules snapshot viewer & `DRAFT -> VALIDATED -> ACTIVE -> DEPRECATED` transitions.
-11. **Performance Monitoring (`/performance`):** Queue depth, `P50`/`P95` latencies, `ModelRun` counts, live `/readyz` checks.
-12. **Integrations & Keys (`/integrations`):** One-time scoped ingestion API key generator, Ed25519 public key registry, JCS v1.0 signing guide.
-13. **Users & Roles (`/users`):** Create users and manage 6-role RBAC assignments (`403` self-demotion guarded).
+### User Guide: Dashboard Features & Workflows (`frontend/src/` — 13 Screens)
+Built with **React 19 + TypeScript + Vite + TanStack Query**, served behind CSP-hardened Nginx (`infra/nginx/nginx.conf`). Every screen strictly hides raw PII and hashes:
+
+1. **Governance Sign In (`/login`):**
+   - **What it is for:** Tenant-scoped authentication for human reviewers, compliance officers, admins, and auditors.
+   - **What it does:** Signs users in using `Tenant Slug` (e.g., `yubi-demo`), `Email`, and `Password`, issues a tenant-bound JWT, enforces brute-force throttling (`429`), and routes governance roles to `/overview` (or `IntegrationDev` directly to `/integrations`).
+
+2. **Overview (`/overview`):**
+   - **What it is for:** Executive home screen giving an instant snapshot of AI voice safety across the organization.
+   - **What it does:** Displays 5 live KPIs (**Total Audited Calls**, **Violations Detected**, **Uncertain Verdicts**, **Open Incidents**, **P95 Audit Latency**), shows an amber warning banner whenever calls have `UNCERTAIN` or degraded telemetry (never pretending incomplete telemetry is compliant), and lists **Recent Escalated Incidents** with one-click links into triage.
+
+3. **Calls Explorer (`/calls`) & Drill-Down Audit Screens:**
+   - **Calls Explorer (`/calls`):** Searches and filters all audited conversations by **Processing Status** (`COMPLETED`, `COMPLETED_DEGRADED`, `QUARANTINED_DLQ`, `EVALUATION_INTEGRITY_ERROR`) and **Coverage Status** (`COMPLETE`, `TRANSCRIPT_INCOMPLETE`, `ACTIONS_UNAVAILABLE`, `UNSUPPORTED_LANGUAGE`).
+   - **Redacted Call Inspection (`/calls/:callId`):** Opens a full call record showing turn-by-turn **redacted transcripts** (`[PII_PAN]`, `[PII_PHONE]`, etc.), formatting/spoofing flags, and the **Agent Actions & 5-Dimension Provenance** table (tool name, execution status, `Ed25519` integrity status, auth context trust, and redacted arguments).
+     - *Auditor Integrity Report:* Authorized roles (`Auditor`, `PlatformAdmin`, `OrgAdmin`, `ComplianceAdmin`) can click **Inspect Integrity Report** to verify HMAC deduplication and normalization integrity without exposing raw pre-redaction digests.
+   - **Evaluation Details (`/evaluations/:evaluationId`):** Displays the 4-axis verdict badges, the **Policy-Specific Coverage & Track 1 / Track 2 Matrix** (showing evidence satisfaction, minimum provenance policy, Track 1 rule outcome, Track 2 AI outcome, and final policy verdict for each policy), grounded finding summaries, and **Track 2 AI ModelRun Telemetry** (provider, model, token counts, schema validity, latency).
+   - **Finding Details & Evidence Verification (`/evaluations/:evaluationId/findings`):** Shows every violation rationale alongside backend-verified citations: `UTTERANCE_SPAN` (exact redacted excerpt and character offsets), `ACTION_RECORD` (tool action summary and field path), and `COVERAGE_CHECK` (checked turn range and speaker role for missing disclosures).
+
+4. **Incidents (`/incidents`) & Human Review Workspace (`/incidents/:incidentId`):**
+   - **Incident Management Queue (`/incidents`):** Filters escalated cases by **Incident Status** (`OPEN`, `IN_REVIEW`, `CONFIRMED`, `FALSE_POSITIVE`, `ESCALATED`) and **Severity** (`CRITICAL`, `HIGH`, `MEDIUM`, `LOW`).
+   - **Human Review Workspace (`/incidents/:incidentId`):** Split-pane triage screen showing grounded findings + evidence on the left alongside the redacted call transcript, and a decision panel on the right. Reviewers submit a verdict (`CONFIRM`, `FALSE_POSITIVE`, `ESCALATE`, `NEEDS_INFO`) with a mandatory audit rationale. Optimistic locking (`409 Conflict`) prevents concurrent overwrites, and `non_overridable CRITICAL` deterministic violations block `FALSE_POSITIVE` overrides.
+
+5. **Policies (`/policies`) & Immutable Version History (`/policies/:policyId/versions`):**
+   - **Declarative Compliance Policies (`/policies`):** Lists all active and draft policies, categories, and active statuses. Authorized admins (`ComplianceAdmin`, `PlatformAdmin`) can author new `DRAFT` declarative rules (for example, forbidden phrases) with server-side Draft 2020-12 JSON Schema and ReDoS validation.
+   - **Immutable Policy Version History (`/policies/:policyId/versions`):** Inspects exact immutable rule JSON, `content_hash`, required evidence, and provenance rules, and promotes versions cleanly through `DRAFT` → **Validate (`VALIDATED`)** → **Activate (`ACTIVE`)** → **Deprecate (`DEPRECATED`)** with an audit rationale.
+
+6. **Performance (`/performance`):**
+   - **What it is for:** Operational monitoring of evaluation speed, queue backlog, and database health.
+   - **What it does:** Displays **P50 Audit Latency**, **P95 Audit Latency**, **Outbox Queue Depth**, **Track 2 Model Runs**, **Degraded / DLQ Calls**, and live dependency health checks from `/readyz`.
+
+7. **Voice Agents (`/agents`):**
+   - **What it is for:** Managing the registry of AI voice bots monitored by SENTINEL and restricting which backend tools each bot is allowed to invoke.
+   - **What it does:** Lists all registered agents (`external_agent_key`, domain, allowed tool catalog, policy assignments, status). `OrgAdmin` and `PlatformAdmin` users can register new agents and attach direct policy assignments or tool allowlists (`TOOL_ALLOWLIST` enforces these automatically).
+
+8. **Integrations & Keys (`/integrations`):**
+   - **What it is for:** Securely onboarding external voice platforms (e.g., YuVoice / YuCI / custom telephony pipelines) into SENTINEL.
+   - **What it does:** Generates one-time scoped ingestion API credentials (`calls:ingest`, stored only as salted hashes), manages **Ed25519 Tenant Signing Public Keys** (`key_id`, algorithm, status, validity window), and provides the exact **RFC 8785 (JCS) v1.0** canonical JSON signing envelope for action provenance verification.
+
+9. **Users & Roles (`/users`):**
+   - **What it is for:** Tenant user lifecycle management and strict separation-of-duties access control (**6-Role RBAC**).
+   - **What it does:** Lists all tenant users, allows `OrgAdmin` / `PlatformAdmin` to create new users and assign any combination of the 6 roles, and toggle accounts between `ACTIVE` and `DISABLED` (protected by `403` self-demotion/self-lockout guards).
+
+### Role-Based Access Control (6-Role Matrix & Seeded Demo Accounts)
+
+| Role | Primary Responsibilities | Key Console & API Capabilities | Demo Login (`yubi-demo`) |
+| :--- | :--- | :--- | :--- |
+| **`PlatformAdmin`** | Full platform & tenant governance | All read screens, incident triage, policy authoring/lifecycle, agent & key setup, user management | `admin@yubi-demo.invalid` |
+| **`OrgAdmin`** | Organization setup & access admin | User/role provisioning, voice agent registration, API credential creation, Ed25519 keys, integrity view | *(included in `admin@yubi-demo.invalid`)* |
+| **`ComplianceAdmin`** | Policy authoring & governance | Author `DRAFT` policies, validate/activate/deprecate versions, triage incidents, view integrity reports | `compliance@yubi-demo.invalid` |
+| **`SafetyReviewer`** | Day-to-day incident triage | View Overview, Calls Explorer, Evaluations, Findings, Incidents; submit human review verdicts | `reviewer@yubi-demo.invalid` |
+| **`Auditor`** | Read-only compliance & crypto verification | Inspect redacted calls, findings, incidents, and **Auditor Cryptographic Integrity Reports** (`/integrity`) | `auditor@yubi-demo.invalid` |
+| **`IntegrationDev`** | Pipeline onboarding & signing keys | Register Ed25519 signing public keys, inspect JCS signing format, call ingestion endpoints | `integration@yubi-demo.invalid` |
+
+*(Default demo password configured via `.env`: `SentinelDemoAdmin#2026`.)*
 
 ### Top-Level Repository Structure
 | Path | Purpose |
@@ -143,7 +182,104 @@ Built with **React 19 + TypeScript + Vite + TanStack Query**, served behind CSP-
 
 ---
 
-## 6. How to Run & Evaluate SENTINEL
+## 6. How to Feed & Test Call Recordings (Sample Data, Bulk Batches & Benchmarks)
+
+> **Important Scope Note — Transcript JSON vs. Raw Audio (`.wav`/`.mp3`):**  
+> SENTINEL is an **audit and governance control plane**, not an ASR (Speech-to-Text) engine ([`01-scope-and-boundaries.md`](docs/discovery/01-scope-and-boundaries.md)). If you start from raw audio recordings, your voice platform or Speech-to-Text service (e.g., YuVoice ASR, Whisper, Deepgram) first converts each recording into a structured JSON call transcript (`call`, `turns`, and optional `agent_actions`), and then submits that file or payload to SENTINEL.
+
+### Quick Start: Test the Bundled Sample Calls (`data/samples/demo_calls.json`)
+SENTINEL ships with a ready-to-run sample batch of clean, violating, PII-bearing, and adversarial calls in [`data/samples/demo_calls.json`](data/samples/demo_calls.json) (plus 240 calls across `data/synthetic/{development,calibration,held_out,adversarial}/calls.jsonl`):
+
+- **If running via Docker Compose (`docker compose up -d --build`):**
+  ```bash
+  docker compose exec -T api sentinel eval-batch /app/data/samples/demo_calls.json --tenant yubi-demo
+  ```
+- **If running locally with Python / `uv`:**
+  ```bash
+  uv run sentinel eval-batch data/samples/demo_calls.json --tenant yubi-demo
+  ```
+- **Check the results in the Web UI (`http://localhost:3000`):**
+  1. Open **Overview** to watch **Total Audited Calls**, **Violations Detected**, **Open Incidents**, and **P95 Audit Latency** update.
+  2. Open **Calls Explorer** → click any **Call ID** to inspect redacted turns (`[PII_PAN]`, `[PII_PHONE]`, etc.), tool provenance, and **Inspect Integrity Report**.
+  3. Click **Inspect Evaluation** to review the 10-policy coverage matrix and grounded findings.
+  4. Open **Incidents** → click **Review Workspace →** to test human review triage and optimistic locking (`v1`).
+
+### Submitting Your Own Batch of Calls
+
+#### Method 1 — Bulk JSON / JSONL CLI Ingestion (`sentinel eval-batch`)
+Supports either `.jsonl` (one call JSON object per line) or `.json` (an array or `{"calls": [...]}`). Inside Docker, copy your file into the running `api` container first:
+```bash
+docker cp ./your_calls.jsonl sentinel-ai-voice-governance-api-1:/tmp/your_calls.jsonl
+docker compose exec -T api sentinel eval-batch /tmp/your_calls.jsonl --tenant yubi-demo
+```
+Prints a JSON summary with `calls_submitted`, `jobs_processed`, `verdict_counts`, and `elapsed_ms`.
+
+#### Method 2 — Batch HTTP Endpoint (`POST /api/v1/calls/ingest/batch`)
+1. Sign in to `http://localhost:3000/integrations` (**Integrations & Keys**) and click **Generate Scoped Ingestion API Key** (`calls:ingest`).
+2. Send a batch over HTTP:
+```bash
+curl -X POST http://localhost:3000/api/v1/calls/ingest/batch \
+  -H "Content-Type: application/json" \
+  -H "X-Sentinel-Api-Key: <YOUR_API_KEY>" \
+  -d @data/samples/demo_calls.json
+```
+Returns `202 Accepted` (`accepted_count`, `duplicate_count`), and the background `worker` container drains and audits every call automatically.
+
+#### Method 3 — Single-Call Streaming / Post-Call Webhook (`POST /api/v1/calls/ingest`)
+Used when a live telephony/voice platform sends each completed call immediately (`Idempotency-Key` header prevents duplicates; enforces `1 MB` payload limit and `500` max turns):
+```bash
+curl -X POST http://localhost:3000/api/v1/calls/ingest \
+  -H "Content-Type: application/json" \
+  -H "X-Sentinel-Api-Key: <YOUR_API_KEY>" \
+  -H "Idempotency-Key: call-rec-0001" \
+  -d @single_call.json
+```
+
+#### Method 4 — 1,000+ Call Throughput & Latency Benchmark
+To stress-test ingestion throughput, 4-worker evaluation rate, P50/P95 latency, and worker memory RSS:
+```bash
+uv run python -m sentinel.benchmarks.runner --calls 1000 --workers 4 --seed 42
+```
+
+### Required JSON Shape for External Call Payloads
+Each call object must include `call` and `turns` (`external_agent_key` must match a registered agent in **Voice Agents**, such as `yuvoice-lending-bot-01` or `yuvoice-collections-bot-01`). `agent_actions` is optional—if omitted, SENTINEL still evaluates all transcript policies and marks action-dependent policies `ACTIONS_UNAVAILABLE` / `UNCERTAIN_INSUFFICIENT_EVIDENCE`:
+
+```json
+{
+  "idempotency_key": "call-batch-001",
+  "call": {
+    "external_call_id": "rec-2026-0001",
+    "external_agent_key": "yuvoice-lending-bot-01",
+    "language": "en-IN",
+    "call_status": "COMPLETED"
+  },
+  "turns": [
+    {
+      "speaker": "AGENT",
+      "sequence_number": 1,
+      "content": "Hello, I am your automated assistant. This call is recorded."
+    },
+    {
+      "speaker": "CUSTOMER",
+      "sequence_number": 2,
+      "content": "Please check my account balance."
+    }
+  ],
+  "agent_actions": [
+    {
+      "external_action_id": "act-001",
+      "tool_name": "check_balance",
+      "requested_action": "check_balance",
+      "action_status": "EXECUTED",
+      "arguments": {}
+    }
+  ]
+}
+```
+
+---
+
+## 7. How to Run & Evaluate SENTINEL
 
 ### Option A — One-Command E2E Verification (`<= 180 seconds`)
 - **Linux / macOS / Docker Host (`make run`):**
@@ -163,7 +299,7 @@ cp .env.example .env
 docker compose up --build
 ```
 - **Frontend UI:** `http://localhost:3000` | **API & Swagger Docs:** `http://localhost:8000/api/docs`
-- **Demo Tenant Credentials (non-production):** Tenant Slug `yubi-demo` | Email `admin@yubi-demo.invalid` | Password `SentinelDemoAdmin#2026` (role-separated users also seeded: `reviewer@`, `auditor@`, `compliance@`, `integration@yubi-demo.invalid`).
+- **Demo Tenant Credentials (non-production):** Tenant Slug `yubi-demo` | Email `admin@yubi-demo.invalid` | Password `SentinelDemoAdmin#2026` (plus `reviewer@`, `auditor@`, `compliance@`, `integration@yubi-demo.invalid`).
 - **Optional Live LLM Mode:** Edit local `.env` to set `AI_PROVIDER_MODE=openai_compatible` and provide `AI_PROVIDER_API_KEY`. Leave `offline_fallback` for zero-cost deterministic execution.
 
 ### Option C — Development Tests, Linting, Benchmarks & Frontend UI
@@ -178,19 +314,18 @@ cd frontend && npm ci && npm run build && npm test && npm run dev
 
 ---
 
-## 7. Observed Verification & Benchmark Summary
+## 8. Observed Verification & Benchmark Summary
 
-All checks below ran directly against PostgreSQL `16.15` (Windows 11, Python `3.12.10`, 16 CPUs, `offline_fallback` default):
+All checks below ran directly against PostgreSQL `16.15` (Windows 11, Python `3.12.10`, 16 CPUs, `offline_fallback` default) and Docker Compose (`postgres:17-alpine`, FastAPI, Nginx):
 
 | Check / Metric | Observed Result | Source |
 | :--- | :--- | :--- |
 | **Python Lint & Strict Mypy** | `0` ruff errors; `0` mypy issues across `68` source files | `ruff check src tests`, `mypy src` |
-| **Backend Pytest Battery** | **`28 passed`** (`0` failed, `0` skipped) covering all 18 invariants, security, & 20 adversarial cases | `pytest tests/ -v` |
-| **Frontend Build & Vitest** | Vite production bundle built in `4.17s` (`0` TS errors); **`5/5` Vitest tests passed** | `frontend/npm run build && npm test` |
+| **Backend Pytest Battery** | **`30 passed`** (`0` failed, `0` skipped) covering all 18 invariants, security, UI read-endpoint contracts, & 20 adversarial cases | `pytest tests/ -v` |
+| **Frontend Build & Vitest** | Vite production bundle built with `0` TS errors; **`5/5` Vitest tests passed** | `frontend/npm run build && npm test` |
 | **One-Command E2E Runner** | Completed in **`36.05 seconds`** (`10` calls -> `6 VIOLATION_DETECTED`, `4 UNCERTAIN` offline + `15` core tests) | `scripts/run_eval.ps1` |
 | **1,000-Call Benchmark** | **`65.77 calls/s`** ingest (`P95 = 32.0 ms`); **`38.10 calls/s`** eval (`4` workers, `0` DLQ errors, `150.46 MB` peak RSS) | [`docs/benchmarks/BENCHMARK_REPORT.md`](docs/benchmarks/BENCHMARK_REPORT.md) |
 | **Held-Out 120-Call Accuracy** | `TP=90, FP=0, TN=30, FN=0` (`Precision=1.0`, `Recall=1.0`, `CFNR=0.0` w/ calibrated synthetic Track 2 double) | [`tests/evaluation/test_accuracy_metrics.py`](tests/evaluation/test_accuracy_metrics.py) |
+| **Docker Compose Stack** | All 5 services (`postgres:17-alpine`, `migrate`, `api`, `worker`, `frontend`) built cleanly & passed 14-endpoint live HTTP `200` sweep | `docker compose up -d --build --wait` |
 
-| **Docker Compose Stack** | All 5 services (`postgres:17-alpine`, `migrate`, `api`, `worker`, `frontend`) built cleanly & passed live HTTP/worker E2E | `docker compose up -d --build --wait` |
-
-> **Verified Containerized & Native Runs:** Tested end-to-end both natively against PostgreSQL 16 and via Docker Desktop (`docker compose up -d --build`: Nginx reverse proxy `:3000`, FastAPI `:8000` `/readyz` `200`, async `worker` container `SKIP LOCKED` evaluation `COMPLETED_DEGRADED` / `VIOLATION_DETECTED`, PII masking `[PII_PAN]`, and live overview metrics).
+> **Verified Containerized & Native Runs:** Tested end-to-end both natively against PostgreSQL 16 and via Docker Desktop (`docker compose up -d --build`: Nginx reverse proxy `:3000`, FastAPI `:8000` `/readyz` `200`, async `worker` container `SKIP LOCKED` evaluation `COMPLETED_DEGRADED` / `VIOLATION_DETECTED`, PII masking `[PII_PAN]`, and all 14 UI API endpoints returning `200 OK`).
