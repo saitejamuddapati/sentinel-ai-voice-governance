@@ -71,6 +71,34 @@ export const sentinelApi = {
       body: JSON.stringify(payload),
     }),
 
+  registerWorkspace: (payload: {
+    organization_name: string
+    tenant_slug: string
+    email: string
+    password: string
+    authority_profile: string
+    seed_defaults: boolean
+  }) =>
+    apiFetch<TokenResponse>('/api/v1/auth/register-workspace', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  ingestBatchCalls: (payload: { calls: Array<Record<string, unknown>> }) =>
+    apiFetch<{
+      accepted_count: number
+      duplicate_count: number
+      results: Array<{
+        ingestion_id: string
+        call_id: string
+        processing_status: string
+        duplicate: boolean
+      }>
+    }>('/api/v1/calls/ingest/batch', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
   overview: () => apiFetch<AnalyticsOverview>('/api/v1/analytics/overview'),
   readyz: () => apiFetch<{ status: string; checks: Record<string, string> }>('/readyz'),
 

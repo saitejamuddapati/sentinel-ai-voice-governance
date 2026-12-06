@@ -1,11 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthProvider } from '../auth/AuthContext'
 import { Layout } from '../components/Layout'
 import { StatusBadge } from '../components/StatusBadge'
 import { CallDetailPage } from '../pages/CallDetailPage'
+import { CallsPage } from '../pages/CallsPage'
 import { EvaluationDetailPage } from '../pages/EvaluationDetailPage'
 import { LoginPage } from '../pages/LoginPage'
 
@@ -168,5 +169,37 @@ describe('SENTINEL Frontend Governance Console', () => {
     expect(await screen.findByText(/Degraded or Incomplete Verification/i)).toBeInTheDocument()
     expect(screen.getByText(/Confidence: UNCERTAIN \(UNCALIBRATED\)/i)).toBeInTheDocument()
     expect(screen.getByText('UNCERTAIN_INSUFFICIENT_EVIDENCE')).toBeInTheDocument()
+  })
+
+  it('shows sample role guide and isolated workspace signup tab on login page', () => {
+    wrap(<LoginPage />, '/login')
+    expect(screen.getByText(/Sample Evaluation Role Accounts/i)).toBeInTheDocument()
+    expect(screen.getByText('reviewer@yubi-demo.invalid')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /Create Isolated Workspace/i }))
+    expect(screen.getByLabelText(/Organization \/ Company Name/i)).toBeInTheDocument()
+    expect(screen.getByLabelText(/Workspace Slug/i)).toBeInTheDocument()
+    expect(screen.getByLabelText(/Authority Profile Inside Your New Workspace/i)).toBeInTheDocument()
+  })
+
+  it('shows JSON/JSONL upload card for authorized ingestion roles on Calls Explorer', async () => {
+    sessionStorage.setItem(
+      'sentinel_auth_session_v1',
+      JSON.stringify({
+        token: 'test-jwt',
+        tenantId: '11111111-1111-1111-1111-111111111111',
+        tenantSlug: 'my-eval-org',
+        email: 'owner@example.com',
+        roles: ['OrgAdmin'],
+      }),
+    )
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ items: [], next_cursor: null, has_more: false }), {
+        status: 200,
+      }),
+    )
+
+    wrap(<CallsPage />, '/calls')
+    expect(await screen.findByText(/Upload Call Transcripts/i)).toBeInTheDocument()
   })
 })

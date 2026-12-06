@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
 import { sentinelApi } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import { StatusBadge } from '../components/StatusBadge'
@@ -136,6 +137,30 @@ export function IntegrationsPage() {
             2,
           )}
         </pre>
+      </div>
+
+      <div className="card">
+        <h2 style={{ marginTop: 0, fontSize: '1.05rem' }}>
+          Connecting Voice Agents & Speech-to-Text (STT) Pipelines
+        </h2>
+        <ol style={{ marginTop: 0, paddingLeft: '1.25rem', color: 'var(--text)' }}>
+          <li>
+            Register your bot&apos;s <span className="mono">external_agent_key</span> under{' '}
+            <Link to="/agents">Voice Agents</Link> (and specify its allowed tool catalog).
+          </li>
+          <li>
+            Click <strong>Generate Scoped Ingestion API Key</strong> above to obtain a{' '}
+            <span className="mono">calls:ingest</span> secret.
+          </li>
+          <li>
+            Configure your STT / Voice Orchestrator (YuVoice ASR, Whisper, Deepgram) to send
+            completed call transcripts to <span className="mono">POST /api/v1/calls/ingest</span>{' '}
+            (or <span className="mono">/api/v1/calls/ingest/batch</span>) with header{' '}
+            <span className="mono">X-Sentinel-Api-Key</span>, or upload{' '}
+            <span className="mono">.json</span> / <span className="mono">.jsonl</span> batches
+            directly in <Link to="/calls">Calls Explorer</Link>.
+          </li>
+        </ol>
       </div>
     </div>
   )
