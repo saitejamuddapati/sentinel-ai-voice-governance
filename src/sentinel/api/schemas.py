@@ -29,6 +29,15 @@ class LoginRequest(BaseModel):
     password: str = Field(min_length=8)
 
 
+class RegisterWorkspaceRequest(BaseModel):
+    organization_name: str = Field(min_length=2, max_length=120)
+    tenant_slug: str = Field(min_length=2, max_length=64, pattern=r"^[a-z0-9-]+$")
+    email: str = Field(min_length=3, max_length=320)
+    password: str = Field(min_length=8)
+    authority_profile: str = Field(default="WORKSPACE_OWNER")
+    seed_defaults: bool = True
+
+
 class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"

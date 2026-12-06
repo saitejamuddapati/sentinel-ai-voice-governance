@@ -62,6 +62,34 @@ paths:
         '429':
           $ref: '#/components/responses/ProblemRateLimited'
 
+  /api/v1/auth/register-workspace:
+    post:
+      operationId: registerWorkspace
+      tags: [Auth & Integrations]
+      summary: Create an isolated evaluation/company workspace and owner account
+      description: >
+        Provisions a brand-new isolated tenant Organization, optional starter FSI policies
+        and sample voice agents, and returns a tenant-scoped JWT. Fails with 409 Conflict
+        if `tenant_slug` already exists (prevents privilege escalation into existing tenants).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterWorkspaceRequest'
+      responses:
+        '201':
+          description: Created isolated workspace and issued tenant-scoped JWT
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+        '409':
+          $ref: '#/components/responses/ProblemConflict'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
+
   /api/v1/integrations/agents:
     get:
       operationId: listVoiceAgents
@@ -1021,6 +1049,33 @@ components:
         password:
           type: string
           minLength: 8
+
+    RegisterWorkspaceRequest:
+      type: object
+      required: [organization_name, tenant_slug, email, password]
+      properties:
+        organization_name:
+          type: string
+          minLength: 2
+          maxLength: 120
+        tenant_slug:
+          type: string
+          pattern: '^[a-z0-9-]+$'
+          minLength: 2
+          maxLength: 64
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 8
+        authority_profile:
+          type: string
+          enum: [WORKSPACE_OWNER, COMPLIANCE_LEAD, INTEGRATION_ENGINEER]
+          default: WORKSPACE_OWNER
+        seed_defaults:
+          type: boolean
+          default: true
 
     TokenResponse:
       type: object

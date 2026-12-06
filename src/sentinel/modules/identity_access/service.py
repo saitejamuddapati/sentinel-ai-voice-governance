@@ -483,3 +483,122 @@ def update_tenant_user_roles(
         "status": user.status,
         "created_at": user.created_at,
     }
+
+
+WORKSPACE_AUTHORITY_PROFILES: dict[str, tuple[str, ...]] = {
+    "WORKSPACE_OWNER": (
+        RoleName.PLATFORM_ADMIN.value,
+        RoleName.ORG_ADMIN.value,
+        RoleName.COMPLIANCE_ADMIN.value,
+        RoleName.SAFETY_REVIEWER.value,
+        RoleName.AUDITOR.value,
+        RoleName.INTEGRATION_DEV.value,
+    ),
+    "COMPLIANCE_LEAD": (
+        RoleName.ORG_ADMIN.value,
+        RoleName.COMPLIANCE_ADMIN.value,
+        RoleName.SAFETY_REVIEWER.value,
+        RoleName.AUDITOR.value,
+    ),
+    "INTEGRATION_ENGINEER": (
+        RoleName.ORG_ADMIN.value,
+        RoleName.INTEGRATION_DEV.value,
+        RoleName.AUDITOR.value,
+    ),
+}
+
+
+def register_isolated_workspace(
+    session: Session,
+    settings: Settings,
+    *,
+    organization_name: str,
+    tenant_slug: str,
+    email: str,
+    password: str,
+    authority_profile: str = "WORKSPACE_OWNER",
+    trace_id: str = "",
+) -> tuple[dict[str, Any], PrincipalContext]:
+    """Create a brand-new isolated tenant workspace and issue its owner's JWT.
+
+    Never joins or escalates roles inside an existing tenant (fails 409 if slug exists).
+    """
+    from sentinel.modules.tenant_management.service import create_organization
+
+    norm_email = email.strip().lower()
+    if "@" not in norm_email or " " in norm_email:
+        raise ValidationError("A valid email address is required")
+    if authority_profile not in WORKSPACE_AUTHORITY_PROFILES:
+        raise ValidationError(
+            f"Unsupported authority_profile '{authority_profile}'. "
+            f"Choose one of: {sorted(WORKSPACE_AUTHORITY_PROFILES)}"
+        )
+
+    org = create_organization(session, name=organization_name, slug=tenant_slug)
+    role_map = seed_roles(session)
+    roles = sorted(WORKSPACE_AUTHORITY_PROFILES[authority_profile])
+
+    user = User(
+        user_id=uuid.uuid4(),
+        tenant_id=org.tenant_id,
+        email=norm_email,
+        password_hash=hash_password(password),
+        status="ACTIVE",
+    )
+    session.add(user)
+    session.flush()
+    for rname in roles:
+        session.add(
+            UserRole(
+                user_id=user.user_id,
+                role_id=role_map[rname].role_id,
+                tenant_id=org.tenant_id,
+            )
+        )
+
+    token = create_access_token(
+        settings=settings,
+        user_id=user.user_id,
+        tenant_id=org.tenant_id,
+        tenant_slug=org.slug,
+        roles=roles,
+        email=user.email,
+    )
+    record_audit_event(
+        session,
+        tenant_id=org.tenant_id,
+        actor_id=str(user.user_id),
+        actor_type="HUMAN_USER",
+        event_type="WORKSPACE_REGISTERED",
+        entity_type="Organization",
+        entity_id=org.tenant_id,
+        payload_summary={
+            "tenant_slug": org.slug,
+            "authority_profile": authority_profile,
+            "roles": roles,
+        },
+        trace_id=trace_id,
+    )
+    session.commit()
+
+    principal = PrincipalContext(
+        tenant_id=org.tenant_id,
+        tenant_slug=org.slug,
+        principal_type="HUMAN_USER",
+        user_id=user.user_id,
+        email=user.email,
+        roles=frozenset(roles),
+        trace_id=trace_id,
+    )
+    return (
+        {
+            "access_token": token,
+            "token_type": "bearer",
+            "expires_in": settings.jwt_access_token_ttl_seconds,
+            "tenant_id": str(org.tenant_id),
+            "roles": roles,
+            "email": user.email,
+            "tenant_slug": org.slug,
+        },
+        principal,
+    )

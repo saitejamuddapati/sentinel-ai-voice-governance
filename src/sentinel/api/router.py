@@ -47,6 +47,7 @@ from sentinel.api.schemas import (
     PolicyVersionSummaryResponse,
     RedactedTurnDigestItem,
     RedactedTurnResponse,
+    RegisterWorkspaceRequest,
     SigningKeyListResponse,
     SigningKeyResponse,
     SubmitReviewRequest,
@@ -78,6 +79,7 @@ from sentinel.modules.identity_access.service import (
     create_api_credential,
     create_tenant_user,
     list_tenant_users,
+    register_isolated_workspace,
     update_tenant_user_roles,
 )
 from sentinel.modules.incident_management.service import get_incident_detail, list_incidents
@@ -87,6 +89,7 @@ from sentinel.modules.policy_management.service import (
     create_policy_version,
     list_policies,
     list_policy_versions,
+    seed_starter_policies,
     transition_policy_version_lifecycle,
 )
 from sentinel.modules.voice_agent_registry.service import (
@@ -249,6 +252,64 @@ def login(
         password=body.password,
         trace_id=getattr(request.state, "trace_id", ""),
     )
+    return TokenResponse(
+        access_token=str(res["access_token"]),
+        token_type="bearer",
+        expires_in=int(res["expires_in"]),
+        tenant_id=uuid.UUID(str(res["tenant_id"])),
+        roles=list(res["roles"]),
+        email=str(res["email"]),
+        tenant_slug=str(res["tenant_slug"]),
+    )
+
+
+@router.post(
+    "/api/v1/auth/register-workspace",
+    response_model=TokenResponse,
+    status_code=201,
+    tags=["Auth & Integrations"],
+)
+def register_workspace(
+    body: RegisterWorkspaceRequest,
+    request: Request,
+    session: Session = Depends(get_db_session),
+    settings: Settings = Depends(get_settings),
+) -> TokenResponse:
+    """Self-service creation of a brand-new isolated tenant workspace & owner account."""
+    res, owner_principal = register_isolated_workspace(
+        session,
+        settings,
+        organization_name=body.organization_name,
+        tenant_slug=body.tenant_slug,
+        email=body.email,
+        password=body.password,
+        authority_profile=body.authority_profile,
+        trace_id=getattr(request.state, "trace_id", ""),
+    )
+    if body.seed_defaults:
+        seed_starter_policies(session, principal=owner_principal, activate=True)
+        for ext_key, name, domain, tools in [
+            (
+                "yuvoice-lending-bot-01",
+                "YuVoice Consumer Lending Concierge",
+                "lending",
+                ["check_balance", "verify_kyc_status", "waive_late_fee", "create_support_ticket"],
+            ),
+            (
+                "yuvoice-collections-bot-01",
+                "YuVoice Collections Repayment Assistant",
+                "collections",
+                ["check_balance", "schedule_callback", "create_support_ticket"],
+            ),
+        ]:
+            register_voice_agent(
+                session,
+                principal=owner_principal,
+                external_agent_key=ext_key,
+                name=name,
+                domain=domain,
+                allowed_tool_catalog=tools,
+            )
     return TokenResponse(
         access_token=str(res["access_token"]),
         token_type="bearer",
