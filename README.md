@@ -115,15 +115,17 @@ Ten declarative FSI policies are validated, hashed (`content_hash`), and activat
 Built with **React 19 + TypeScript + Vite + TanStack Query**, served behind CSP-hardened Nginx (`infra/nginx/nginx.conf`). Every screen strictly hides raw PII and hashes:
 
 1. **Governance Sign In (`/login`):**
-   - **What it is for:** Tenant-scoped authentication for human reviewers, compliance officers, admins, and auditors.
-   - **What it does:** Signs users in using `Tenant Slug` (e.g., `yubi-demo`), `Email`, and `Password`, issues a tenant-bound JWT, enforces brute-force throttling (`429`), and routes governance roles to `/overview` (or `IntegrationDev` directly to `/integrations`).
+   - **What it is for:** Entry point supporting both **Demo Role Evaluation** (`yubi-demo`) and **Self-Service Isolated Workspace Creation**.
+   - **What it does:**
+     - **Sign In Tab:** Authenticates existing users (`Tenant Slug`, `Email`, `Password`) and includes a **Sample Evaluation Role Accounts** guide (`Use Email` one-click helper) so evaluators can easily switch between `admin@`, `compliance@`, `reviewer@`, `auditor@`, and `integration@yubi-demo.invalid` to verify RBAC boundaries.
+     - **Create Isolated Workspace Tab:** Lets evaluators or teams spin up their own isolated organization (`POST /api/v1/auth/register-workspace`), choose their starting authority profile inside that workspace (`WORKSPACE_OWNER`, `COMPLIANCE_LEAD`, `INTEGRATION_ENGINEER`), and optionally pre-load the 10 FSI policies and sample Voice Agents. Existing `tenant_slug`s are strictly blocked with `409 Conflict` to prevent privilege escalation.
 
 2. **Overview (`/overview`):**
    - **What it is for:** Executive home screen giving an instant snapshot of AI voice safety across the organization.
    - **What it does:** Displays 5 live KPIs (**Total Audited Calls**, **Violations Detected**, **Uncertain Verdicts**, **Open Incidents**, **P95 Audit Latency**), shows an amber warning banner whenever calls have `UNCERTAIN` or degraded telemetry (never pretending incomplete telemetry is compliant), and lists **Recent Escalated Incidents** with one-click links into triage.
 
 3. **Calls Explorer (`/calls`) & Drill-Down Audit Screens:**
-   - **Calls Explorer (`/calls`):** Searches and filters all audited conversations by **Processing Status** (`COMPLETED`, `COMPLETED_DEGRADED`, `QUARANTINED_DLQ`, `EVALUATION_INTEGRITY_ERROR`) and **Coverage Status** (`COMPLETE`, `TRANSCRIPT_INCOMPLETE`, `ACTIONS_UNAVAILABLE`, `UNSUPPORTED_LANGUAGE`).
+   - **Calls Explorer (`/calls`):** Searches and filters all audited conversations by **Processing Status** (`COMPLETED`, `COMPLETED_DEGRADED`, `QUARANTINED_DLQ`, `EVALUATION_INTEGRITY_ERROR`) and **Coverage Status** (`COMPLETE`, `TRANSCRIPT_INCOMPLETE`, `ACTIONS_UNAVAILABLE`, `UNSUPPORTED_LANGUAGE`). Authorized upload roles (`PlatformAdmin`, `OrgAdmin`, `IntegrationDev`) also get an **Upload Call Transcripts (`.json` / `.jsonl`)** panel right in the UI to upload sample or exported STT batches directly.
    - **Redacted Call Inspection (`/calls/:callId`):** Opens a full call record showing turn-by-turn **redacted transcripts** (`[PII_PAN]`, `[PII_PHONE]`, etc.), formatting/spoofing flags, and the **Agent Actions & 5-Dimension Provenance** table (tool name, execution status, `Ed25519` integrity status, auth context trust, and redacted arguments).
      - *Auditor Integrity Report:* Authorized roles (`Auditor`, `PlatformAdmin`, `OrgAdmin`, `ComplianceAdmin`) can click **Inspect Integrity Report** to verify HMAC deduplication and normalization integrity without exposing raw pre-redaction digests.
    - **Evaluation Details (`/evaluations/:evaluationId`):** Displays the 4-axis verdict badges, the **Policy-Specific Coverage & Track 1 / Track 2 Matrix** (showing evidence satisfaction, minimum provenance policy, Track 1 rule outcome, Track 2 AI outcome, and final policy verdict for each policy), grounded finding summaries, and **Track 2 AI ModelRun Telemetry** (provider, model, token counts, schema validity, latency).
@@ -146,8 +148,8 @@ Built with **React 19 + TypeScript + Vite + TanStack Query**, served behind CSP-
    - **What it does:** Lists all registered agents (`external_agent_key`, domain, allowed tool catalog, policy assignments, status). `OrgAdmin` and `PlatformAdmin` users can register new agents and attach direct policy assignments or tool allowlists (`TOOL_ALLOWLIST` enforces these automatically).
 
 8. **Integrations & Keys (`/integrations`):**
-   - **What it is for:** Securely onboarding external voice platforms (e.g., YuVoice / YuCI / custom telephony pipelines) into SENTINEL.
-   - **What it does:** Generates one-time scoped ingestion API credentials (`calls:ingest`, stored only as salted hashes), manages **Ed25519 Tenant Signing Public Keys** (`key_id`, algorithm, status, validity window), and provides the exact **RFC 8785 (JCS) v1.0** canonical JSON signing envelope for action provenance verification.
+   - **What it is for:** Securely onboarding external voice platforms (e.g., YuVoice / YuCI) and Speech-to-Text (STT) pipelines into SENTINEL.
+   - **What it does:** Generates one-time scoped ingestion API credentials (`calls:ingest`, stored only as salted hashes), manages **Ed25519 Tenant Signing Public Keys** (`key_id`, algorithm, status, validity window), shows the **RFC 8785 (JCS) v1.0** canonical JSON signing envelope, and includes a step-by-step **Connecting Voice Agents & Speech-to-Text (STT) Pipelines** guide.
 
 9. **Users & Roles (`/users`):**
    - **What it is for:** Tenant user lifecycle management and strict separation-of-duties access control (**6-Role RBAC**).
@@ -190,7 +192,8 @@ Built with **React 19 + TypeScript + Vite + TanStack Query**, served behind CSP-
 ### Quick Start: Test the Bundled Sample Calls (`data/samples/demo_calls.json`)
 SENTINEL ships with a ready-to-run sample batch of clean, violating, PII-bearing, and adversarial calls in [`data/samples/demo_calls.json`](data/samples/demo_calls.json) (plus 240 calls across `data/synthetic/{development,calibration,held_out,adversarial}/calls.jsonl`):
 
-- **If running via Docker Compose (`docker compose up -d --build`):**
+- **Fastest in the Browser UI:** Sign in to `http://localhost:3000` (using `yubi-demo` or your own newly created isolated workspace), open **Calls Explorer**, and upload [`data/samples/demo_calls.json`](data/samples/demo_calls.json) directly using **Upload Call Transcripts (`.json` / `.jsonl`)**.
+- **Or via Docker Compose CLI:**
   ```bash
   docker compose exec -T api sentinel eval-batch /app/data/samples/demo_calls.json --tenant yubi-demo
   ```
