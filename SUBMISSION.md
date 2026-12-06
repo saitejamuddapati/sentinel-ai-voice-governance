@@ -2,7 +2,7 @@
 **Candidate Name:** Muddapati Sai Teja  
 **Institution & Roll Identifier:** VIT-AP | 23BCE9766  
 **GitHub Repository Link:** https://github.com/saitejamuddapati/sentinel-ai-voice-governance  
-**Target Commit Hash:** `7227aea947d34048943545567bed2982f8ed4092`
+**Target Commit Hash:** `cae7f9173c6bfe57c1107f84149ae9bea92e1931`
 
 ---
 
@@ -32,7 +32,7 @@ Enforces all 18 invariants (`tests/invariants/`): tenant isolation (`404` BOLA),
 Evaluated locally on Windows 11 (Python 3.12.10, 16 CPUs, PostgreSQL 16.15, `offline_fallback`):
 - **1,000-Call Benchmark (`--seed 42 --workers 4`):** Ingestion **`65.77 calls/s`** (`P95 = 32.0 ms`, `15.204 s` wall); 4-worker evaluation **`38.10 calls/s`** (`1,000` drained in `26.25 s`, `0` DLQ errors, `150.46 MB` peak RSS; queued E2E `P50=22.78 s`, `P95=25.52 s`).
 - **Held-Out 120-Call Accuracy (synthetic Track 2 double):** `TP=90, FP=0, TN=30, FN=0`, `Precision=1.0`, `Recall=1.0`, `CFNR=0.0`.
-- **E2E Runner (`scripts/run_eval.ps1`):** Migration + 10-policy bootstrap + sample batch + core tests finished in **`36.05 s`** (ceiling `180 s`). *(Docker CLI absent on Windows host; `Dockerfile`/`docker-compose.yml` target Linux containers.)*
+- **E2E & Docker Verification:** `scripts/run_eval.ps1` finished in **`36.05 s`** (ceiling `180 s`). Full `docker compose up -d --build` stack (`postgres:17-alpine`, `migrate`, `api`, `worker`, `frontend` Nginx) built cleanly and passed live `/readyz` (`200`), JWT login, PII redaction, & async worker evaluation (`565.82 ms`).
 
 ## 7. Trade-Off Analysis & Scalability Limits
 Using PostgreSQL `SKIP LOCKED` over Kafka/Redis prevents dual-write inconsistency and infra bloat for MVP (`ADR-005`), abstracted via `JobQueuePort`. **10× bottlenecks (`1M calls/day`, ~27.8 calls/s mean, ~250 calls/s burst):** (1) single-process login rate limiter & single DB write primary; (2) unpartitioned `audit_events`/`ingestion_events` growth (`~365M rows/yr`); (3) external LLM HTTP latency (`~1.5s/call`). **Remediation:** swap `JobQueuePort` to Kafka, enable PostgreSQL monthly range partitioning + PgBouncer, move throttling to Redis/Valkey, and autoscale async LLM workers.
