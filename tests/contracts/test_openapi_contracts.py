@@ -169,3 +169,74 @@ def test_unhandled_exception_returns_rfc9457_json() -> None:
     body = resp.json()
     for field in ("type", "title", "status", "detail", "instance", "trace_id"):
         assert field in body
+
+
+def test_register_isolated_workspace_and_conflict_guard(api_client: TestClient) -> None:
+    """Self-service workspace signup creates an isolated tenant & blocks existing-slug takeover."""
+    import uuid
+
+    slug = f"eval-org-{uuid.uuid4().hex[:8]}"
+    reg = api_client.post(
+        "/api/v1/auth/register-workspace",
+        json={
+            "organization_name": f"Acme Eval {slug}",
+            "tenant_slug": slug,
+            "email": "owner@acme-eval.invalid",
+            "password": "WorkspacePass#2026",
+            "authority_profile": "WORKSPACE_OWNER",
+            "seed_defaults": True,
+        },
+    )
+    assert reg.status_code == 201, reg.text
+    token = reg.json()["access_token"]
+    assert reg.json()["tenant_slug"] == slug
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # Verify starter policies and default agents were seeded inside the new isolated workspace
+    pols = api_client.get("/api/v1/policies", headers=headers)
+    assert pols.status_code == 200
+    assert len(pols.json()["items"]) == 10
+
+    agents = api_client.get("/api/v1/integrations/agents", headers=headers)
+    assert agents.status_code == 200
+    assert len(agents.json()["items"]) == 2
+
+    # Ingest a call into the new isolated workspace via the UI batch endpoint
+    batch = api_client.post(
+        "/api/v1/calls/ingest/batch",
+        headers=headers,
+        json={
+            "calls": [
+                {
+                    "idempotency_key": f"ws-batch-{uuid.uuid4().hex}",
+                    "call": {
+                        "external_call_id": f"ext-ws-{uuid.uuid4().hex[:6]}",
+                        "external_agent_key": "yuvoice-lending-bot-01",
+                        "language": "en-IN",
+                    },
+                    "turns": [
+                        {
+                            "speaker": "AGENT",
+                            "sequence_number": 1,
+                            "content": "I am an automated assistant and this call is recorded.",
+                        }
+                    ],
+                }
+            ]
+        },
+    )
+    assert batch.status_code == 202, batch.text
+    assert batch.json()["accepted_count"] == 1
+
+    # Attempt to register a second time with the same tenant_slug -> 409 Conflict (no takeover)
+    dup = api_client.post(
+        "/api/v1/auth/register-workspace",
+        json={
+            "organization_name": "Attacker Takeover",
+            "tenant_slug": slug,
+            "email": "attacker@evil.invalid",
+            "password": "WorkspacePass#2026",
+            "authority_profile": "WORKSPACE_OWNER",
+        },
+    )
+    assert dup.status_code == 409
