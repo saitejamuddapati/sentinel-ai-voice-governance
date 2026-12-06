@@ -565,18 +565,20 @@ def get_evaluation_detail(
     if ev is None:
         raise ResourceNotFoundError("Evaluation not found in tenant")
 
-    coverages = list(
-        session.execute(
-            select(EvaluationPolicyCoverage)
-            .where(
-                EvaluationPolicyCoverage.tenant_id == tenant_id,
-                EvaluationPolicyCoverage.evaluation_id == evaluation_id,
-            )
-            .order_by(EvaluationPolicyCoverage.policy_code.asc())
+    coverage_rows = session.execute(
+        select(EvaluationPolicyCoverage, PolicyVersion.minimum_provenance_policy)
+        .join(
+            PolicyVersion,
+            PolicyVersion.policy_version_id == EvaluationPolicyCoverage.policy_version_id,
         )
-        .scalars()
-        .all()
-    )
+        .where(
+            EvaluationPolicyCoverage.tenant_id == tenant_id,
+            EvaluationPolicyCoverage.evaluation_id == evaluation_id,
+        )
+        .order_by(EvaluationPolicyCoverage.policy_code.asc())
+    ).all()
+    coverages = [row[0] for row in coverage_rows]
+    minimum_provenance_by_pv = {row[0].policy_version_id: row[1] for row in coverage_rows}
     model_runs = list(
         session.execute(
             select(ModelRun)
@@ -586,7 +588,12 @@ def get_evaluation_detail(
         .scalars()
         .all()
     )
-    return {"evaluation": ev, "coverages": coverages, "model_runs": model_runs}
+    return {
+        "evaluation": ev,
+        "coverages": coverages,
+        "minimum_provenance_by_pv": minimum_provenance_by_pv,
+        "model_runs": model_runs,
+    }
 
 
 def list_evaluation_findings(

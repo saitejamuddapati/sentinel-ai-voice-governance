@@ -148,6 +148,7 @@ def _format_finding(f: Finding, policy_code: str, evs: list[Any]) -> FindingDeta
 def _format_eval_detail(detail: dict[str, Any]) -> EvaluationDetailResponse:
     ev: Evaluation = detail["evaluation"]
     coverages = detail["coverages"]
+    minimum_provenance_by_pv = detail.get("minimum_provenance_by_pv", {})
     model_runs = detail["model_runs"]
     return EvaluationDetailResponse(
         evaluation_id=ev.evaluation_id,
@@ -166,7 +167,9 @@ def _format_eval_detail(detail: dict[str, Any]) -> EvaluationDetailResponse:
                 policy_version_id=c.policy_version_id,
                 policy_code=c.policy_code,
                 required_evidence_types=list(c.required_evidence_types),
-                minimum_provenance_policy=c.minimum_provenance_policy,
+                minimum_provenance_policy=minimum_provenance_by_pv.get(
+                    c.policy_version_id, "TRANSCRIPT_ONLY"
+                ),
                 evidence_satisfied=len(c.missing_evidence_types) == 0,
                 provenance_satisfied=c.provenance_satisfied,
                 missing_evidence_types=list(c.missing_evidence_types),

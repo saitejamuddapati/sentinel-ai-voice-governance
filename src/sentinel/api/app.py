@@ -94,5 +94,26 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
             },
         )
 
+    @app.exception_handler(Exception)
+    async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+        trace_id = getattr(request.state, "trace_id", "")
+        logger.error(
+            "sentinel_unhandled_error",
+            error_type=type(exc).__name__,
+            path=request.url.path,
+        )
+        return JSONResponse(
+            status_code=500,
+            media_type="application/problem+json",
+            content={
+                "type": "https://sentinel.example.invalid/errors/internal-error",
+                "title": "Internal Server Error",
+                "status": 500,
+                "detail": "An unexpected internal error occurred.",
+                "instance": request.url.path,
+                "trace_id": trace_id,
+            },
+        )
+
     app.include_router(router)
     return app
