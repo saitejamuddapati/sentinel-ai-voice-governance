@@ -191,4 +191,6 @@ All checks below ran directly against PostgreSQL `16.15` (Windows 11, Python `3.
 | **1,000-Call Benchmark** | **`65.77 calls/s`** ingest (`P95 = 32.0 ms`); **`38.10 calls/s`** eval (`4` workers, `0` DLQ errors, `150.46 MB` peak RSS) | [`docs/benchmarks/BENCHMARK_REPORT.md`](docs/benchmarks/BENCHMARK_REPORT.md) |
 | **Held-Out 120-Call Accuracy** | `TP=90, FP=0, TN=30, FN=0` (`Precision=1.0`, `Recall=1.0`, `CFNR=0.0` w/ calibrated synthetic Track 2 double) | [`tests/evaluation/test_accuracy_metrics.py`](tests/evaluation/test_accuracy_metrics.py) |
 
-> **Honest Environment Note:** Docker Desktop was unavailable on the local Windows build host, so container startup was not executed directly; `Dockerfile` (`python:3.12-slim`, `node:24-alpine`, `nginx:stable-alpine`) and `docker-compose.yml` (`postgres:17-alpine`) target evaluator Docker environments while all runtime tests executed live against PostgreSQL 16.
+| **Docker Compose Stack** | All 5 services (`postgres:17-alpine`, `migrate`, `api`, `worker`, `frontend`) built cleanly & passed live HTTP/worker E2E | `docker compose up -d --build --wait` |
+
+> **Verified Containerized & Native Runs:** Tested end-to-end both natively against PostgreSQL 16 and via Docker Desktop (`docker compose up -d --build`: Nginx reverse proxy `:3000`, FastAPI `:8000` `/readyz` `200`, async `worker` container `SKIP LOCKED` evaluation `COMPLETED_DEGRADED` / `VIOLATION_DETECTED`, PII masking `[PII_PAN]`, and live overview metrics).

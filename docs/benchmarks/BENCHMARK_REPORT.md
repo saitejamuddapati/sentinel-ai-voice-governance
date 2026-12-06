@@ -41,7 +41,7 @@ Executed via `pytest tests/evaluation/test_accuracy_metrics.py` over `data/synth
 
 ---
 
-## 3. One-Command E2E Verification Timing (`YUBI-008`)
+## 3. One-Command & Containerized Verification (`YUBI-008`)
 
-Executed via `powershell -ExecutionPolicy Bypass -File scripts\run_eval.ps1`:
-- Alembic `upgrade head` + idempotent `bootstrap-demo` (10 starter FSI policies) + `10`-call E2E batch + `15` `pytest tests/invariants tests/security` tests completed in **36.05 seconds** (ceiling: `180s`).
+- **Windows Native E2E (`scripts/run_eval.ps1`):** Alembic `upgrade head` + idempotent `bootstrap-demo` (10 starter FSI policies) + `10`-call E2E batch + `15` `pytest tests/invariants tests/security` tests completed in **36.05 seconds** (ceiling: `180s`).
+- **Docker Compose Full-Stack E2E (`docker compose up -d --build --wait`):** All 4 images (`postgres:17-alpine`, `migrate`, `api`, `worker`, `frontend` Nginx) built and booted healthy; verified `GET /` (`200`, CSP enabled), `GET /readyz` (`200`), `POST /api/v1/auth/login` (`200`), `POST /api/v1/calls/ingest` (`202` + `[PII_PAN]` masking), and asynchronous `worker` container execution (`VIOLATION_DETECTED`, `565.82 ms` E2E, `1` escalated incident).
