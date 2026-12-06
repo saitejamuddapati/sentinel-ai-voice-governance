@@ -47,11 +47,19 @@ async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
 
   const res = await fetch(path, { ...init, headers })
   const text = await res.text()
-  const parsed = text ? JSON.parse(text) : null
+  let parsed: unknown = null
+  if (text) {
+    try {
+      parsed = JSON.parse(text)
+    } catch {
+      parsed = null
+    }
+  }
 
   if (!res.ok) {
-    const detail = parsed?.detail || `HTTP ${res.status}`
-    throw new ApiError(res.status, detail, parsed as ProblemDetails)
+    const problem = (parsed && typeof parsed === 'object' ? parsed : null) as ProblemDetails | null
+    const detail = problem?.detail || (text && !parsed ? text.slice(0, 200) : `HTTP ${res.status}`)
+    throw new ApiError(res.status, detail, problem)
   }
   return parsed as T
 }
