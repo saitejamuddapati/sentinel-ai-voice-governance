@@ -2,7 +2,7 @@
 **Candidate Name:** Muddapati Sai Teja  
 **Institution & Roll Identifier:** VIT-AP | 23BCE9766  
 **GitHub Repository Link:** https://github.com/saitejamuddapati/sentinel-ai-voice-governance  
-**Target Commit Hash:** `172752242e920c069e237fd038bb20de69b1b8ab`
+**Target Commit Hash:** `e0a5645f7110f6c768805ef0139b836d39110a25`
 
 ---
 
